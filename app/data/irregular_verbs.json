@@ -1,0 +1,1360 @@
+[
+  {
+    "infinitive": "anfangen",
+    "present_3sg": "fängt an",
+    "praeteritum": "fing an",
+    "perfekt": "hat angefangen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "aufstehen",
+    "present_3sg": "steht auf",
+    "praeteritum": "stand auf",
+    "perfekt": "ist aufgestanden",
+    "level": "A1"
+  },
+  {
+    "infinitive": "beginnen",
+    "present_3sg": "beginnt",
+    "praeteritum": "begann",
+    "perfekt": "hat begonnen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "bekommen",
+    "present_3sg": "bekommt",
+    "praeteritum": "bekam",
+    "perfekt": "hat bekommen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "bleiben",
+    "present_3sg": "bleibt",
+    "praeteritum": "blieb",
+    "perfekt": "ist geblieben",
+    "level": "A1"
+  },
+  {
+    "infinitive": "bringen",
+    "present_3sg": "bringt",
+    "praeteritum": "brachte",
+    "perfekt": "hat gebracht",
+    "level": "A1"
+  },
+  {
+    "infinitive": "denken",
+    "present_3sg": "denkt",
+    "praeteritum": "dachte",
+    "perfekt": "hat gedacht",
+    "level": "A1"
+  },
+  {
+    "infinitive": "dürfen",
+    "present_3sg": "darf",
+    "praeteritum": "durfte",
+    "perfekt": "hat gedurft",
+    "level": "A1"
+  },
+  {
+    "infinitive": "essen",
+    "present_3sg": "isst",
+    "praeteritum": "aß",
+    "perfekt": "hat gegessen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "fahren",
+    "present_3sg": "fährt",
+    "praeteritum": "fuhr",
+    "perfekt": "hat/ist gefahren",
+    "level": "A1"
+  },
+  {
+    "infinitive": "fangen",
+    "present_3sg": "fängt",
+    "praeteritum": "fing",
+    "perfekt": "hat gefangen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "fernsehen",
+    "present_3sg": "sieht fern",
+    "praeteritum": "sah fern",
+    "perfekt": "hat ferngesehen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "finden",
+    "present_3sg": "findet",
+    "praeteritum": "fand",
+    "perfekt": "hat gefunden",
+    "level": "A1"
+  },
+  {
+    "infinitive": "fliegen",
+    "present_3sg": "fliegt",
+    "praeteritum": "flog",
+    "perfekt": "hat/ist geflogen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "geben",
+    "present_3sg": "gibt",
+    "praeteritum": "gab",
+    "perfekt": "hat gegeben",
+    "level": "A1"
+  },
+  {
+    "infinitive": "gehen",
+    "present_3sg": "geht",
+    "praeteritum": "ging",
+    "perfekt": "ist gegangen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "haben",
+    "present_3sg": "hat",
+    "praeteritum": "hatte",
+    "perfekt": "hat gehabt",
+    "level": "A1"
+  },
+  {
+    "infinitive": "heißen",
+    "present_3sg": "heißt",
+    "praeteritum": "hieß",
+    "perfekt": "hat geheißen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "helfen",
+    "present_3sg": "hilft",
+    "praeteritum": "half",
+    "perfekt": "hat geholfen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "kennen",
+    "present_3sg": "kennt",
+    "praeteritum": "kannte",
+    "perfekt": "hat gekannt",
+    "level": "A1"
+  },
+  {
+    "infinitive": "kommen",
+    "present_3sg": "kommt",
+    "praeteritum": "kam",
+    "perfekt": "ist gekommen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "können",
+    "present_3sg": "kann",
+    "praeteritum": "konnte",
+    "perfekt": "hat gekonnt",
+    "level": "A1"
+  },
+  {
+    "infinitive": "lesen",
+    "present_3sg": "liest",
+    "praeteritum": "las",
+    "perfekt": "hat gelesen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "mitnehmen",
+    "present_3sg": "nimmt mit",
+    "praeteritum": "nahm mit",
+    "perfekt": "hat mitgenommen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "mögen",
+    "present_3sg": "mag",
+    "praeteritum": "mochte",
+    "perfekt": "hat gemocht",
+    "level": "A1"
+  },
+  {
+    "infinitive": "müssen",
+    "present_3sg": "muss",
+    "praeteritum": "musste",
+    "perfekt": "hat gemusst",
+    "level": "A1"
+  },
+  {
+    "infinitive": "nehmen",
+    "present_3sg": "nimmt",
+    "praeteritum": "nahm",
+    "perfekt": "hat genommen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "rufen",
+    "present_3sg": "ruft",
+    "praeteritum": "rief",
+    "perfekt": "hat gerufen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "schlafen",
+    "present_3sg": "schläft",
+    "praeteritum": "schlief",
+    "perfekt": "hat geschlafen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "schreiben",
+    "present_3sg": "schreibt",
+    "praeteritum": "schrieb",
+    "perfekt": "hat geschrieben",
+    "level": "A1"
+  },
+  {
+    "infinitive": "schwimmen",
+    "present_3sg": "schwimmt",
+    "praeteritum": "schwamm",
+    "perfekt": "hat/ist geschwommen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "sehen",
+    "present_3sg": "sieht",
+    "praeteritum": "sah",
+    "perfekt": "hat gesehen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "sein",
+    "present_3sg": "ist",
+    "praeteritum": "war",
+    "perfekt": "ist gewesen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "singen",
+    "present_3sg": "singt",
+    "praeteritum": "sang",
+    "perfekt": "hat gesungen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "sollen",
+    "present_3sg": "soll",
+    "praeteritum": "sollte",
+    "perfekt": "hat gesollt",
+    "level": "A1"
+  },
+  {
+    "infinitive": "sprechen",
+    "present_3sg": "spricht",
+    "praeteritum": "sprach",
+    "perfekt": "hat gesprochen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "stehen",
+    "present_3sg": "steht",
+    "praeteritum": "stand",
+    "perfekt": "hat gestanden",
+    "level": "A1"
+  },
+  {
+    "infinitive": "treffen",
+    "present_3sg": "trifft",
+    "praeteritum": "traf",
+    "perfekt": "hat getroffen",
+    "level": "A1"
+  },
+  {
+    "infinitive": "trinken",
+    "present_3sg": "trinkt",
+    "praeteritum": "trank",
+    "perfekt": "hat getrunken",
+    "level": "A1"
+  },
+  {
+    "infinitive": "tun",
+    "present_3sg": "tut",
+    "praeteritum": "tat",
+    "perfekt": "hat getan",
+    "level": "A1"
+  },
+  {
+    "infinitive": "verstehen",
+    "present_3sg": "versteht",
+    "praeteritum": "verstand",
+    "perfekt": "hat verstanden",
+    "level": "A1"
+  },
+  {
+    "infinitive": "wissen",
+    "present_3sg": "weiß",
+    "praeteritum": "wusste",
+    "perfekt": "hat gewusst",
+    "level": "A1"
+  },
+  {
+    "infinitive": "wollen",
+    "present_3sg": "will",
+    "praeteritum": "wollte",
+    "perfekt": "hat gewollt",
+    "level": "A1"
+  },
+  {
+    "infinitive": "backen",
+    "present_3sg": "backt",
+    "praeteritum": "buk",
+    "perfekt": "hat gebacken",
+    "level": "A2"
+  },
+  {
+    "infinitive": "biegen",
+    "present_3sg": "biegt",
+    "praeteritum": "bog",
+    "perfekt": "hat/ist gebogen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "bieten",
+    "present_3sg": "bietet",
+    "praeteritum": "bot",
+    "perfekt": "hat geboten",
+    "level": "A2"
+  },
+  {
+    "infinitive": "bitten",
+    "present_3sg": "bittet",
+    "praeteritum": "bat",
+    "perfekt": "hat gebeten",
+    "level": "A2"
+  },
+  {
+    "infinitive": "braten",
+    "present_3sg": "brät",
+    "praeteritum": "briet",
+    "perfekt": "hat gebraten",
+    "level": "A2"
+  },
+  {
+    "infinitive": "fallen",
+    "present_3sg": "fällt",
+    "praeteritum": "fiel",
+    "perfekt": "ist gefallen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "gefallen",
+    "present_3sg": "gefällt",
+    "praeteritum": "gefiel",
+    "perfekt": "hat gefallen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "gewinnen",
+    "present_3sg": "gewinnt",
+    "praeteritum": "gewann",
+    "perfekt": "hat gewonnen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "laden",
+    "present_3sg": "lädt",
+    "praeteritum": "lud",
+    "perfekt": "hat geladen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "laufen",
+    "present_3sg": "läuft",
+    "praeteritum": "lief",
+    "perfekt": "ist gelaufen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "liegen",
+    "present_3sg": "liegt",
+    "praeteritum": "lag",
+    "perfekt": "hat gelegen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "nennen",
+    "present_3sg": "nennt",
+    "praeteritum": "nannte",
+    "perfekt": "hat genannt",
+    "level": "A2"
+  },
+  {
+    "infinitive": "rennen",
+    "present_3sg": "rennt",
+    "praeteritum": "rannte",
+    "perfekt": "ist gerannt",
+    "level": "A2"
+  },
+  {
+    "infinitive": "riechen",
+    "present_3sg": "riecht",
+    "praeteritum": "roch",
+    "perfekt": "hat gerochen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "schließen",
+    "present_3sg": "schließt",
+    "praeteritum": "schloss",
+    "perfekt": "hat geschlossen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "sitzen",
+    "present_3sg": "sitzt",
+    "praeteritum": "saß",
+    "perfekt": "hat gesessen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "steigen",
+    "present_3sg": "steigt",
+    "praeteritum": "stieg",
+    "perfekt": "ist gestiegen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "sterben",
+    "present_3sg": "stirbt",
+    "praeteritum": "starb",
+    "perfekt": "ist gestorben",
+    "level": "A2"
+  },
+  {
+    "infinitive": "treiben",
+    "present_3sg": "treibt",
+    "praeteritum": "trieb",
+    "perfekt": "hat/ist getrieben",
+    "level": "A2"
+  },
+  {
+    "infinitive": "vergessen",
+    "present_3sg": "vergisst",
+    "praeteritum": "vergaß",
+    "perfekt": "hat vergessen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "verlieren",
+    "present_3sg": "verliert",
+    "praeteritum": "verlor",
+    "perfekt": "hat verloren",
+    "level": "A2"
+  },
+  {
+    "infinitive": "wachsen",
+    "present_3sg": "wächst",
+    "praeteritum": "wuchs",
+    "perfekt": "ist gewachsen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "waschen",
+    "present_3sg": "wäscht",
+    "praeteritum": "wusch",
+    "perfekt": "hat gewaschen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "werden",
+    "present_3sg": "wird",
+    "praeteritum": "wurde",
+    "perfekt": "ist geworden",
+    "level": "A2"
+  },
+  {
+    "infinitive": "werfen",
+    "present_3sg": "wirft",
+    "praeteritum": "warf",
+    "perfekt": "hat geworfen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "ziehen",
+    "present_3sg": "zieht",
+    "praeteritum": "zog",
+    "perfekt": "hat/ist gezogen",
+    "level": "A2"
+  },
+  {
+    "infinitive": "befehlen",
+    "present_3sg": "befiehlt",
+    "praeteritum": "befahl",
+    "perfekt": "hat befohlen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "beißen",
+    "present_3sg": "beißt",
+    "praeteritum": "biss",
+    "perfekt": "hat gebissen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "beschreiben",
+    "present_3sg": "beschreibt",
+    "praeteritum": "beschrieb",
+    "perfekt": "hat beschrieben",
+    "level": "B1"
+  },
+  {
+    "infinitive": "besitzen",
+    "present_3sg": "besitzt",
+    "praeteritum": "besaß",
+    "perfekt": "hat besessen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "bestehen",
+    "present_3sg": "besteht",
+    "praeteritum": "bestand",
+    "perfekt": "hat bestanden",
+    "level": "B1"
+  },
+  {
+    "infinitive": "binden",
+    "present_3sg": "bindet",
+    "praeteritum": "band",
+    "perfekt": "hat gebunden",
+    "level": "B1"
+  },
+  {
+    "infinitive": "brechen",
+    "present_3sg": "bricht",
+    "praeteritum": "brach",
+    "perfekt": "hat/ist gebrochen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "brennen",
+    "present_3sg": "brennt",
+    "praeteritum": "brannte",
+    "perfekt": "hat gebrannt",
+    "level": "B1"
+  },
+  {
+    "infinitive": "empfehlen",
+    "present_3sg": "empfiehlt",
+    "praeteritum": "empfahl",
+    "perfekt": "hat empfohlen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "entscheiden",
+    "present_3sg": "entscheidet",
+    "praeteritum": "entschied",
+    "perfekt": "hat entschieden",
+    "level": "B1"
+  },
+  {
+    "infinitive": "erfahren",
+    "present_3sg": "erfährt",
+    "praeteritum": "erfuhr",
+    "perfekt": "hat erfahren",
+    "level": "B1"
+  },
+  {
+    "infinitive": "erkennen",
+    "present_3sg": "erkennt",
+    "praeteritum": "erkannte",
+    "perfekt": "hat erkannt",
+    "level": "B1"
+  },
+  {
+    "infinitive": "erschrecken",
+    "present_3sg": "erschrickt",
+    "praeteritum": "erschrak",
+    "perfekt": "ist erschrocken",
+    "level": "B1"
+  },
+  {
+    "infinitive": "fliehen",
+    "present_3sg": "flieht",
+    "praeteritum": "floh",
+    "perfekt": "ist geflohen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "fließen",
+    "present_3sg": "fließt",
+    "praeteritum": "floss",
+    "perfekt": "ist geflossen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "fressen",
+    "present_3sg": "frisst",
+    "praeteritum": "fraß",
+    "perfekt": "hat gefressen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "frieren",
+    "present_3sg": "friert",
+    "praeteritum": "fror",
+    "perfekt": "hat/ist gefroren",
+    "level": "B1"
+  },
+  {
+    "infinitive": "gelingen",
+    "present_3sg": "gelingt",
+    "praeteritum": "gelang",
+    "perfekt": "ist gelungen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "gelten",
+    "present_3sg": "gilt",
+    "praeteritum": "galt",
+    "perfekt": "hat gegolten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "genießen",
+    "present_3sg": "genießt",
+    "praeteritum": "genoss",
+    "perfekt": "hat genossen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "geschehen",
+    "present_3sg": "geschieht",
+    "praeteritum": "geschah",
+    "perfekt": "ist geschehen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "gießen",
+    "present_3sg": "gießt",
+    "praeteritum": "goss",
+    "perfekt": "hat gegossen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "gleichen",
+    "present_3sg": "gleicht",
+    "praeteritum": "glich",
+    "perfekt": "hat geglichen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "graben",
+    "present_3sg": "gräbt",
+    "praeteritum": "grub",
+    "perfekt": "hat gegraben",
+    "level": "B1"
+  },
+  {
+    "infinitive": "greifen",
+    "present_3sg": "greift",
+    "praeteritum": "griff",
+    "perfekt": "hat gegriffen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "halten",
+    "present_3sg": "hält",
+    "praeteritum": "hielt",
+    "perfekt": "hat gehalten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "heben",
+    "present_3sg": "hebt",
+    "praeteritum": "hob",
+    "perfekt": "hat gehoben",
+    "level": "B1"
+  },
+  {
+    "infinitive": "hängen",
+    "present_3sg": "hängt",
+    "praeteritum": "hing",
+    "perfekt": "hat gehangen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "klingen",
+    "present_3sg": "klingt",
+    "praeteritum": "klang",
+    "perfekt": "hat geklungen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "lassen",
+    "present_3sg": "lässt",
+    "praeteritum": "ließ",
+    "perfekt": "hat gelassen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "leiden",
+    "present_3sg": "leidet",
+    "praeteritum": "litt",
+    "perfekt": "hat gelitten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "leihen",
+    "present_3sg": "leiht",
+    "praeteritum": "lieh",
+    "perfekt": "hat geliehen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "lügen",
+    "present_3sg": "lügt",
+    "praeteritum": "log",
+    "perfekt": "hat gelogen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "meiden",
+    "present_3sg": "meidet",
+    "praeteritum": "mied",
+    "perfekt": "hat gemieden",
+    "level": "B1"
+  },
+  {
+    "infinitive": "messen",
+    "present_3sg": "misst",
+    "praeteritum": "maß",
+    "perfekt": "hat gemessen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "raten",
+    "present_3sg": "rät",
+    "praeteritum": "riet",
+    "perfekt": "hat geraten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "reiben",
+    "present_3sg": "reibt",
+    "praeteritum": "rieb",
+    "perfekt": "hat gerieben",
+    "level": "B1"
+  },
+  {
+    "infinitive": "reiten",
+    "present_3sg": "reitet",
+    "praeteritum": "ritt",
+    "perfekt": "hat/ist geritten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "schaffen",
+    "present_3sg": "schafft",
+    "praeteritum": "schuf",
+    "perfekt": "hat geschaffen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "scheiden",
+    "present_3sg": "scheidet",
+    "praeteritum": "schied",
+    "perfekt": "hat/ist geschieden",
+    "level": "B1"
+  },
+  {
+    "infinitive": "scheinen",
+    "present_3sg": "scheint",
+    "praeteritum": "schien",
+    "perfekt": "hat geschienen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "scheißen",
+    "present_3sg": "scheißt",
+    "praeteritum": "schiss",
+    "perfekt": "hat geschissen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "schieben",
+    "present_3sg": "schiebt",
+    "praeteritum": "schob",
+    "perfekt": "hat geschoben",
+    "level": "B1"
+  },
+  {
+    "infinitive": "schießen",
+    "present_3sg": "schießt",
+    "praeteritum": "schoss",
+    "perfekt": "hat/ist geschossen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "schlagen",
+    "present_3sg": "schlägt",
+    "praeteritum": "schlug",
+    "perfekt": "hat geschlagen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "schmeißen",
+    "present_3sg": "schmeißt",
+    "praeteritum": "schmiss",
+    "perfekt": "hat geschmissen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "schneiden",
+    "present_3sg": "schneidet",
+    "praeteritum": "schnitt",
+    "perfekt": "hat geschnitten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "schreien",
+    "present_3sg": "schreit",
+    "praeteritum": "schrie",
+    "perfekt": "hat geschrien",
+    "level": "B1"
+  },
+  {
+    "infinitive": "senden",
+    "present_3sg": "sendet",
+    "praeteritum": "sandte",
+    "perfekt": "hat gesandt",
+    "level": "B1"
+  },
+  {
+    "infinitive": "sinken",
+    "present_3sg": "sinkt",
+    "praeteritum": "sank",
+    "perfekt": "ist gesunken",
+    "level": "B1"
+  },
+  {
+    "infinitive": "springen",
+    "present_3sg": "springt",
+    "praeteritum": "sprang",
+    "perfekt": "ist gesprungen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "stehlen",
+    "present_3sg": "stiehlt",
+    "praeteritum": "stahl",
+    "perfekt": "hat gestohlen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "stinken",
+    "present_3sg": "stinkt",
+    "praeteritum": "stank",
+    "perfekt": "hat gestunken",
+    "level": "B1"
+  },
+  {
+    "infinitive": "streiten",
+    "present_3sg": "streitet",
+    "praeteritum": "stritt",
+    "perfekt": "hat gestritten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "tragen",
+    "present_3sg": "trägt",
+    "praeteritum": "trug",
+    "perfekt": "hat getragen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "treten",
+    "present_3sg": "tritt",
+    "praeteritum": "trat",
+    "perfekt": "hat/ist getreten",
+    "level": "B1"
+  },
+  {
+    "infinitive": "trügen",
+    "present_3sg": "trügt",
+    "praeteritum": "trog",
+    "perfekt": "hat getrogen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "verbringen",
+    "present_3sg": "verbringt",
+    "praeteritum": "verbrachte",
+    "perfekt": "hat verbracht",
+    "level": "B1"
+  },
+  {
+    "infinitive": "verschwinden",
+    "present_3sg": "verschwindet",
+    "praeteritum": "verschwand",
+    "perfekt": "ist verschwunden",
+    "level": "B1"
+  },
+  {
+    "infinitive": "versprechen",
+    "present_3sg": "verspricht",
+    "praeteritum": "versprach",
+    "perfekt": "hat versprochen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "verzeihen",
+    "present_3sg": "verzeiht",
+    "praeteritum": "verzieh",
+    "perfekt": "hat verziehen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "vorschlagen",
+    "present_3sg": "schlägt vor",
+    "praeteritum": "schlug vor",
+    "perfekt": "hat vorgeschlagen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "weisen",
+    "present_3sg": "weist",
+    "praeteritum": "wies",
+    "perfekt": "hat gewiesen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "werben",
+    "present_3sg": "wirbt",
+    "praeteritum": "warb",
+    "perfekt": "hat geworben",
+    "level": "B1"
+  },
+  {
+    "infinitive": "wiegen",
+    "present_3sg": "wiegt",
+    "praeteritum": "wog",
+    "perfekt": "hat gewogen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "zwingen",
+    "present_3sg": "zwingt",
+    "praeteritum": "zwang",
+    "perfekt": "hat gezwungen",
+    "level": "B1"
+  },
+  {
+    "infinitive": "bergen",
+    "present_3sg": "birgt",
+    "praeteritum": "barg",
+    "perfekt": "hat geborgen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "betrügen",
+    "present_3sg": "betrügt",
+    "praeteritum": "betrog",
+    "perfekt": "hat betrogen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "beweisen",
+    "present_3sg": "beweist",
+    "praeteritum": "bewies",
+    "perfekt": "hat bewiesen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "blasen",
+    "present_3sg": "bläst",
+    "praeteritum": "blies",
+    "perfekt": "hat geblasen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "entstehen",
+    "present_3sg": "entsteht",
+    "praeteritum": "entstand",
+    "perfekt": "ist entstanden",
+    "level": "B2"
+  },
+  {
+    "infinitive": "gebären",
+    "present_3sg": "gebärt",
+    "praeteritum": "gebar",
+    "perfekt": "hat geboren",
+    "level": "B2"
+  },
+  {
+    "infinitive": "pfeifen",
+    "present_3sg": "pfeift",
+    "praeteritum": "pfiff",
+    "perfekt": "hat gepfiffen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "reißen",
+    "present_3sg": "reißt",
+    "praeteritum": "riss",
+    "perfekt": "hat gerissen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "ringen",
+    "present_3sg": "ringt",
+    "praeteritum": "rang",
+    "perfekt": "hat gerungen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "saufen",
+    "present_3sg": "säuft",
+    "praeteritum": "soff",
+    "perfekt": "hat gesoffen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "schmelzen",
+    "present_3sg": "schmilzt",
+    "praeteritum": "schmolz",
+    "perfekt": "hat/ist geschmolzen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "schreiten",
+    "present_3sg": "schreitet",
+    "praeteritum": "schritt",
+    "perfekt": "ist geschritten",
+    "level": "B2"
+  },
+  {
+    "infinitive": "schweigen",
+    "present_3sg": "schweigt",
+    "praeteritum": "schwieg",
+    "perfekt": "hat geschwiegen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "schwellen",
+    "present_3sg": "schwillt",
+    "praeteritum": "schwoll",
+    "perfekt": "ist geschwollen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "schwinden",
+    "present_3sg": "schwindet",
+    "praeteritum": "schwand",
+    "perfekt": "ist geschwunden",
+    "level": "B2"
+  },
+  {
+    "infinitive": "schwören",
+    "present_3sg": "schwört",
+    "praeteritum": "schwor",
+    "perfekt": "hat geschworen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "spinnen",
+    "present_3sg": "spinnt",
+    "praeteritum": "spann",
+    "perfekt": "hat gesponnen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "stechen",
+    "present_3sg": "sticht",
+    "praeteritum": "stach",
+    "perfekt": "hat gestochen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "stoßen",
+    "present_3sg": "stößt",
+    "praeteritum": "stieß",
+    "perfekt": "hat/ist gestoßen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "streichen",
+    "present_3sg": "streicht",
+    "praeteritum": "strich",
+    "perfekt": "hat/ist gestrichen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "verderben",
+    "present_3sg": "verdirbt",
+    "praeteritum": "verdarb",
+    "perfekt": "hat/ist verdorben",
+    "level": "B2"
+  },
+  {
+    "infinitive": "weichen",
+    "present_3sg": "weicht",
+    "praeteritum": "wich",
+    "perfekt": "ist gewichen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "wenden",
+    "present_3sg": "wendet",
+    "praeteritum": "wandte",
+    "perfekt": "hat gewandt",
+    "level": "B2"
+  },
+  {
+    "infinitive": "winden",
+    "present_3sg": "windet",
+    "praeteritum": "wand",
+    "perfekt": "hat gewunden",
+    "level": "B2"
+  },
+  {
+    "infinitive": "übernehmen",
+    "present_3sg": "übernimmt",
+    "praeteritum": "übernahm",
+    "perfekt": "hat übernommen",
+    "level": "B2"
+  },
+  {
+    "infinitive": "bewegen",
+    "present_3sg": "bewegt",
+    "praeteritum": "bewog",
+    "perfekt": "hat bewogen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "dringen",
+    "present_3sg": "dringt",
+    "praeteritum": "drang",
+    "perfekt": "hat/ist gedrungen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "erlöschen",
+    "present_3sg": "erlischt",
+    "praeteritum": "erlosch",
+    "perfekt": "ist erloschen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "fechten",
+    "present_3sg": "ficht",
+    "praeteritum": "focht",
+    "perfekt": "hat gefochten",
+    "level": "C1"
+  },
+  {
+    "infinitive": "gedeihen",
+    "present_3sg": "gedeiht",
+    "praeteritum": "gedieh",
+    "perfekt": "ist gediehen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "genesen",
+    "present_3sg": "genest",
+    "praeteritum": "genas",
+    "perfekt": "ist genesen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "gleiten",
+    "present_3sg": "gleitet",
+    "praeteritum": "glitt",
+    "perfekt": "ist geglitten",
+    "level": "C1"
+  },
+  {
+    "infinitive": "klimmen",
+    "present_3sg": "klimmt",
+    "praeteritum": "klomm",
+    "perfekt": "ist geklommen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "kneifen",
+    "present_3sg": "kneift",
+    "praeteritum": "kniff",
+    "perfekt": "hat gekniffen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "kriechen",
+    "present_3sg": "kriecht",
+    "praeteritum": "kroch",
+    "perfekt": "ist gekrochen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "melken",
+    "present_3sg": "melkt",
+    "praeteritum": "molk",
+    "perfekt": "hat gemolken",
+    "level": "C1"
+  },
+  {
+    "infinitive": "preisen",
+    "present_3sg": "preist",
+    "praeteritum": "pries",
+    "perfekt": "hat gepriesen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "quellen",
+    "present_3sg": "quillt",
+    "praeteritum": "quoll",
+    "perfekt": "ist gequollen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "rinnen",
+    "present_3sg": "rinnt",
+    "praeteritum": "rann",
+    "perfekt": "ist geronnen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "saugen",
+    "present_3sg": "saugt",
+    "praeteritum": "sog",
+    "perfekt": "hat gesogen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "schleichen",
+    "present_3sg": "schleicht",
+    "praeteritum": "schlich",
+    "perfekt": "ist geschlichen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "schleifen",
+    "present_3sg": "schleift",
+    "praeteritum": "schliff",
+    "perfekt": "hat geschliffen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "schlingen",
+    "present_3sg": "schlingt",
+    "praeteritum": "schlang",
+    "perfekt": "hat geschlungen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "schwingen",
+    "present_3sg": "schwingt",
+    "praeteritum": "schwang",
+    "perfekt": "hat/ist geschwungen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "sinnen",
+    "present_3sg": "sinnt",
+    "praeteritum": "sann",
+    "perfekt": "hat gesonnen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "sprießen",
+    "present_3sg": "sprießt",
+    "praeteritum": "spross",
+    "perfekt": "ist gesprossen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "wringen",
+    "present_3sg": "wringt",
+    "praeteritum": "wrang",
+    "perfekt": "hat gewrungen",
+    "level": "C1"
+  },
+  {
+    "infinitive": "bersten",
+    "present_3sg": "birst",
+    "praeteritum": "barst",
+    "perfekt": "ist geborsten",
+    "level": "C2"
+  },
+  {
+    "infinitive": "bleichen",
+    "present_3sg": "bleicht",
+    "praeteritum": "blich",
+    "perfekt": "ist geblichen",
+    "level": "C2"
+  },
+  {
+    "infinitive": "dreschen",
+    "present_3sg": "drischt",
+    "praeteritum": "drosch",
+    "perfekt": "hat gedroschen",
+    "level": "C2"
+  },
+  {
+    "infinitive": "flechten",
+    "present_3sg": "flicht",
+    "praeteritum": "flocht",
+    "perfekt": "hat geflochten",
+    "level": "C2"
+  },
+  {
+    "infinitive": "glimmen",
+    "present_3sg": "glimmt",
+    "praeteritum": "glomm",
+    "perfekt": "hat geglommen",
+    "level": "C2"
+  },
+  {
+    "infinitive": "hauen",
+    "present_3sg": "haut",
+    "praeteritum": "hieb",
+    "perfekt": "hat gehauen",
+    "level": "C2"
+  },
+  {
+    "infinitive": "schelten",
+    "present_3sg": "schilt",
+    "praeteritum": "schalt",
+    "perfekt": "hat gescholten",
+    "level": "C2"
+  },
+  {
+    "infinitive": "scheren",
+    "present_3sg": "schert",
+    "praeteritum": "schor",
+    "perfekt": "hat geschoren",
+    "level": "C2"
+  },
+  {
+    "infinitive": "speien",
+    "present_3sg": "speit",
+    "praeteritum": "spie",
+    "perfekt": "hat gespien",
+    "level": "C2"
+  },
+  {
+    "infinitive": "stieben",
+    "present_3sg": "stiebt",
+    "praeteritum": "stob",
+    "perfekt": "hat/ist gestoben",
+    "level": "C2"
+  },
+  {
+    "infinitive": "verdrießen",
+    "present_3sg": "verdrießt",
+    "praeteritum": "verdross",
+    "perfekt": "hat verdrossen",
+    "level": "C2"
+  },
+  {
+    "infinitive": "weben",
+    "present_3sg": "webt",
+    "praeteritum": "wob",
+    "perfekt": "hat gewoben",
+    "level": "C2"
+  }
+]

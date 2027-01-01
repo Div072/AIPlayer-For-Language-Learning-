@@ -136,6 +136,7 @@ def test_auto_pause_catches_step_past_cue_end_into_gap() -> None:
     win.state.auto_pause_enabled = True
     win.mpv_service = MagicMock()
     win.subtitle_overlay = MagicMock()
+    win.transcript_drawer = MagicMock()
     win._primary_track = SubtitleTrack(
         [
             SubtitleCue(index=0, start_time=0.5, end_time=2.0, text="Erste Zeile."),

@@ -120,6 +120,21 @@ def test_lookup_cache_round_trip(tmp_path: Path) -> None:
 
         # Different sentence is a cache miss
         assert db.get_cached_lookup("trage", "Anderer Satz.") is None
+
+        # Stale unversioned cache entry is treated as a cache miss
+        import json
+        from app.services.db_service import hash_sentence
+
+        db._conn.execute(
+            "INSERT INTO lookup_cache (word, sentence_hash, response_json) VALUES (?, ?, ?)",
+            ("unterwegs", hash_sentence("Das fünfte ist unterwegs."), json.dumps({"lemma": "sein", "part_of_speech": "verb"})),
+        )
+        db._conn.commit()
+        assert db.get_cached_lookup("unterwegs", "Das fünfte ist unterwegs.") is None
+
+        # Deleting a cached lookup removes it cleanly
+        db.delete_cached_lookup("trage", sentence)
+        assert db.get_cached_lookup("trage", sentence) is None
     finally:
         db.close()
 

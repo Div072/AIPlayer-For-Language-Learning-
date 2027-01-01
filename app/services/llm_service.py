@@ -12,6 +12,7 @@ from PySide6.QtCore import QThread, Signal
 
 from app.models.subtitle import LookupResult
 from app.services.db_service import DBService
+from app.services.verb_service import enrich_verb_result
 
 DEFAULT_PROVIDER = "ollama"
 
@@ -27,6 +28,9 @@ DEFAULT_BASE_URLS = {
     "ollama": "http://127.0.0.1:11434",
 }
 
+OLLAMA_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=300.0, write=30.0, pool=10.0)
+CLOUD_HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=30.0, write=30.0, pool=10.0)
+
 _ENV_API_KEYS = {
     "gemini": "GEMINI_API_KEY",
     "openai": "OPENAI_API_KEY",
@@ -35,14 +39,47 @@ _ENV_API_KEYS = {
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", flags=re.IGNORECASE | re.DOTALL)
 
 _SYSTEM_PROMPT = """You are a concise German-to-English language tutor helping a learner watching German TV and movies.
-Analyze ONLY the exact target German word (never another word in the sentence) in the context of the given sentence.
+Analyze ONLY the exact target German word (never a neighboring verb like "sein"/"ist" or another word in the sentence) in the context of the given sentence.
 Respond with ONLY a valid JSON object (no markdown fences, no extra prose) containing exactly these keys:
-- "lemma": string (dictionary base form of the target word; include the definite article for nouns, e.g. "der Tisch", "die Katze", "das Haus"; infinitive for verbs, e.g. "versuchen")
-- "part_of_speech": string (e.g. "noun", "verb", "separable verb", "adjective", "modal particle", "pronoun")
+- "lemma": string (base form of ONLY the target word; for ALL German nouns ALWAYS include "der ", "die ", or "das ", e.g. "der Tisch", "die Katze", "das Kostüm"; for verbs give the infinitive, e.g. "tragen"; for adverbs/adjectives/particles keep the target word's base form, e.g. "unterwegs")
+- "part_of_speech": string (e.g. "noun", "verb", "separable verb", "adjective", "adverb", "modal particle", "pronoun")
 - "gender": "masculine" | "feminine" | "neuter" | null (only for German nouns; null otherwise)
+- "plural": string | null (REQUIRED for countable German nouns: ALWAYS include the plural form starting with "die ", e.g. "die Tische", "die Küchen", "die Bücher", "die Kostüme"; null only for non-nouns or uncountable nouns)
+- "verb_type": "regular" | "irregular" | null (only for verbs: "regular" or "irregular"; null for non-verbs)
+- "irregular_forms": string | null (ONLY when "verb_type" is "irregular", give principal parts as "3rd-sg present · Präteritum · Perfekt", e.g. "trägt · trug · hat getragen"; null otherwise)
 - "contextual_meaning": string (concise English meaning of the target word in this specific sentence)
 - "grammar_note": string (brief 1-sentence note on tense, case, conjugation, separable prefix, idiom, or modal particle; empty string if none)
-- "compound_breakdown": string | null (e.g. "Kranken + Versicherung" if the target word is a compound word; null otherwise)"""
+- "compound_breakdown": string | null (e.g. "Kranken + Versicherung" if the target word is a compound word; null otherwise)
+
+Examples:
+Target: "Tisch" in "Das Buch liegt auf dem Tisch."
+{"lemma":"der Tisch","part_of_speech":"noun","gender":"masculine","plural":"die Tische","verb_type":null,"irregular_forms":null,"contextual_meaning":"table","grammar_note":"Dative singular after 'auf' (location).","compound_breakdown":null}
+
+Target: "trage" in "Ich trage ein Kostüm."
+{"lemma":"tragen","part_of_speech":"verb","gender":null,"plural":null,"verb_type":"irregular","irregular_forms":"trägt · trug · hat getragen","contextual_meaning":"to wear","grammar_note":"1st person singular present tense.","compound_breakdown":null}
+
+Target: "unterwegs" in "Vier Kinder, das fünfte ist unterwegs."
+{"lemma":"unterwegs","part_of_speech":"adverb","gender":null,"plural":null,"verb_type":null,"irregular_forms":null,"contextual_meaning":"on the way","grammar_note":"Common predicate adverb used with 'sein'.","compound_breakdown":"unter + Wegs"}"""
+
+_PHRASE_SYSTEM_PROMPT = """You are a concise German-to-English language tutor helping a learner watching German TV and movies.
+Translate and explain the ENTIRE German phrase/expression given (NEVER return only the first word or a single word from it).
+Respond with ONLY a valid JSON object (no markdown fences, no extra prose) containing exactly these keys:
+- "lemma": string (canonical form of the ENTIRE German phrase, preserving all words, e.g. "auf jeden Fall", "es geht um")
+- "part_of_speech": string ("phrase", "idiom", or "expression")
+- "gender": null
+- "plural": null
+- "verb_type": null
+- "irregular_forms": null
+- "contextual_meaning": string (natural English translation of the ENTIRE phrase in this specific sentence)
+- "grammar_note": string (brief 1-sentence note on idiomatic usage, literal meaning, or case pattern; empty string if none)
+- "compound_breakdown": null
+
+Examples:
+Phrase: "auf jeden Fall" in "Das gilt auf jeden Fall!"
+{"lemma":"auf jeden Fall","part_of_speech":"phrase","gender":null,"plural":null,"verb_type":null,"irregular_forms":null,"contextual_meaning":"definitely / in any case","grammar_note":"Literally 'on every case'; fixed accusative expression.","compound_breakdown":null}
+
+Phrase: "es geht mir gut" in "Danke, es geht mir gut."
+{"lemma":"es geht mir gut","part_of_speech":"expression","gender":null,"plural":null,"verb_type":null,"irregular_forms":null,"contextual_meaning":"I'm doing well","grammar_note":"Impersonal construction with dative pronoun.","compound_breakdown":null}"""
 
 
 @dataclass(frozen=True)
@@ -76,13 +113,27 @@ def load_llm_config(db_service: DBService) -> LLMConfig:
     )
 
 
+def _is_multi_word(text: str) -> bool:
+    return len(text.strip().split()) > 1
+
+
 def build_lookup_prompt(
     word: str,
     german_sentence: str,
     english_sentence: str = "",
 ) -> tuple[str, str]:
-    """Build (system_prompt, user_prompt) for a contextual German word lookup."""
+    """Build (system_prompt, user_prompt) for a contextual German word or phrase lookup."""
     target = word.strip()
+    if _is_multi_word(target):
+        parts = [
+            f'Translate and explain this ENTIRE German phrase: "{target}" (do NOT return only one word)',
+            f'In German sentence: "{german_sentence.strip()}"',
+        ]
+        if english_sentence.strip():
+            parts.append(f'English subtitle: "{english_sentence.strip()}"')
+        parts.append(f'Return ONLY the JSON object translating the full phrase "{target}".')
+        return _PHRASE_SYSTEM_PROMPT, "\n".join(parts)
+
     parts = [
         f'Analyze ONLY this German word: "{target}"',
         f'In German sentence: "{german_sentence.strip()}"',
@@ -91,6 +142,12 @@ def build_lookup_prompt(
         parts.append(f'English subtitle: "{english_sentence.strip()}"')
     parts.append(f'Return ONLY the JSON object describing "{target}".')
     return _SYSTEM_PROMPT, "\n".join(parts)
+
+
+_SINGLE_WORD_POS_TAGS = {
+    "noun", "verb", "adjective", "adverb", "pronoun", "preposition",
+    "conjunction", "article", "modal particle", "particle", "numeral",
+}
 
 
 def parse_llm_json(raw_text: str, word: str) -> LookupResult:
@@ -109,7 +166,21 @@ def parse_llm_json(raw_text: str, word: str) -> LookupResult:
 
     if not isinstance(data, dict):
         raise ValueError("LLM JSON response must be an object.")
-    return LookupResult.from_dict(data, word=word, from_cache=False)
+
+    result = LookupResult.from_dict(data, word=word, from_cache=False)
+    if _is_multi_word(word):
+        # Guard against small models collapsing a multi-word phrase to just its first word.
+        if len(result.lemma.strip().split()) <= 1:
+            result.lemma = word.strip()
+        if not result.part_of_speech or result.part_of_speech.strip().lower() in _SINGLE_WORD_POS_TAGS:
+            result.part_of_speech = "phrase"
+        result.gender = None
+        result.plural = None
+        result.verb_type = None
+        result.irregular_forms = None
+        return result
+
+    return enrich_verb_result(result)
 
 
 def _query_gemini(
@@ -186,7 +257,7 @@ def _query_ollama(
         "keep_alive": "15m",
         "options": {
             "temperature": 0.2,
-            "num_predict": 220,
+            "num_predict": 260,
         },
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -219,8 +290,8 @@ def query_llm(
     system_prompt, user_prompt = build_lookup_prompt(word, german_sentence, english_sentence)
 
     owns_client = client is None
-    timeout_sec = 180.0 if provider == "ollama" else 30.0
-    http_client = client if client is not None else httpx.Client(timeout=timeout_sec)
+    timeout = OLLAMA_HTTP_TIMEOUT if provider == "ollama" else CLOUD_HTTP_TIMEOUT
+    http_client = client if client is not None else httpx.Client(timeout=timeout)
     try:
         if provider == "gemini":
             raw_text = _query_gemini(http_client, config, system_prompt, user_prompt)
@@ -244,6 +315,47 @@ def query_llm(
             http_client.close()
 
     return parse_llm_json(raw_text, word=word)
+
+
+def warmup_ollama(
+    config: LLMConfig,
+    client: httpx.Client | None = None,
+) -> bool:
+    """Silently pre-load the configured local Ollama model into memory."""
+    if config.provider.strip().lower() != "ollama" or not config.model:
+        return False
+
+    url = f"{config.base_url}/api/generate"
+    payload = {
+        "model": config.model,
+        "prompt": "",
+        "keep_alive": "15m",
+        "stream": False,
+    }
+    owns_client = client is None
+    http_client = client if client is not None else httpx.Client(timeout=OLLAMA_HTTP_TIMEOUT)
+    try:
+        response = http_client.post(url, json=payload)
+        return response.status_code < 400
+    except Exception:
+        return False
+    finally:
+        if owns_client:
+            http_client.close()
+
+
+class WarmupWorker(QThread):
+    """Background QThread that pre-warms local Ollama without blocking the GUI."""
+
+    warmup_finished = Signal(bool, str)  # (success, model_name)
+
+    def __init__(self, config: LLMConfig, parent=None) -> None:
+        super().__init__(parent)
+        self.config = config
+
+    def run(self) -> None:
+        ok = warmup_ollama(self.config)
+        self.warmup_finished.emit(ok, self.config.model)
 
 
 class LookupWorker(QThread):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QMainWindow,
     QMenu,
+    QProgressDialog,
     QVBoxLayout,
     QWidget,
 )
@@ -19,6 +21,7 @@ from PySide6.QtWidgets import (
 from app.config import (
     APP_NAME,
     AUTOSAVE_INTERVAL_MS,
+    DEFAULT_SUBTITLE_FONT_SIZE,
     EXTRACTED_SUBS_DIR,
     SEEK_STEP_SECONDS,
     SPEED_PRESETS,
@@ -29,6 +32,7 @@ from app.config import (
 )
 from app.models.state import PlayerState
 from app.models.subtitle import EmbeddedSubtitleTrack, LookupResult
+from app.services.anki_service import AnkiExportWorker, load_anki_config
 from app.services.db_service import DBService
 from app.services.ffmpeg_service import (
     SubTrackExtractWorker,
@@ -36,18 +40,25 @@ from app.services.ffmpeg_service import (
     is_ffmpeg_available,
     is_ffprobe_available,
 )
-from app.services.llm_service import LookupWorker, load_llm_config
+from app.services.llm_service import LookupWorker, WarmupWorker, load_llm_config
 from app.services.mpv_service import MpvService
 from app.services.subtitle_service import (
     SubtitleTrack,
     discover_sidecar_subtitles,
     load_subtitles,
 )
+from app.services.whisper_service import (
+    DEFAULT_WHISPER_MODEL,
+    WhisperWorker,
+    is_whisper_available,
+)
 from app.ui.control_bar import ControlBar
 from app.ui.lookup_popup import LookupPopup
 from app.ui.settings_dialog import SettingsDialog
 from app.ui.subtitle_overlay import SubtitleOverlay
+from app.ui.transcript_drawer import TranscriptDrawer
 from app.ui.video_widget import VideoWidget
+from app.ui.vocab_drawer import VocabDrawer
 
 
 DARK_STYLESHEET = """
@@ -141,6 +152,8 @@ QComboBox {
 """
 
 _CUE_END_EPSILON = 0.04
+_FULLSCREEN_HIDE_DELAY_MS = 2500
+_ENGLISH_SUB_TAGS = {"en", "eng", "english"}
 
 
 class MainWindow(QMainWindow):
@@ -168,6 +181,11 @@ class MainWindow(QMainWindow):
         self._auto_pause_action: QAction | None = None
         self._line_loop_action: QAction | None = None
         self._gender_highlight_action: QAction | None = None
+        self._vocab_drawer_action: QAction | None = None
+        self._transcript_drawer_action: QAction | None = None
+        self._playback_shortcuts: list[QShortcut] = []
+        self._subtitle_font_size: int = DEFAULT_SUBTITLE_FONT_SIZE
+        self._was_playing_before_lookup: bool = False
 
         self._primary_track: SubtitleTrack = SubtitleTrack()
         self._secondary_track: SubtitleTrack = SubtitleTrack()
@@ -179,11 +197,24 @@ class MainWindow(QMainWindow):
         self._list_worker: SubTrackListWorker | None = None
         self._extract_workers: list[SubTrackExtractWorker] = []
         self._lookup_worker: LookupWorker | None = None
+        self._warmup_worker: WarmupWorker | None = None
+        self._anki_workers: list[AnkiExportWorker] = []
+        self._whisper_worker: WhisperWorker | None = None
+        self._whisper_dialog: QProgressDialog | None = None
+        self._warmed_ollama_key: tuple[str, str] | None = None
         self._lookup_request_id: int = 0
-        self._pending_lookup_context: tuple[str, str] | None = None
+        self._pending_lookup_context: tuple[str, str, str] | None = None
         self._closed = False
+        self._ui_ready = False
 
         self.lookup_popup = LookupPopup(self)
+        self.vocab_drawer = VocabDrawer(self.db_service, self)
+        self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.vocab_drawer)
+        self.vocab_drawer.hide()
+
+        self.transcript_drawer = TranscriptDrawer(self)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.transcript_drawer)
+        self.transcript_drawer.hide()
 
         self._build_ui()
         self._build_menus()
@@ -197,10 +228,33 @@ class MainWindow(QMainWindow):
             self._gender_highlight_action.setChecked(gender_enabled)
         self._refresh_vocabulary_highlighting()
 
+        saved_vol_str = self.db_service.get_setting("last_volume")
+        if saved_vol_str is not None:
+            try:
+                saved_vol = max(0, min(100, int(saved_vol_str)))
+                self.mpv_service.set_volume(saved_vol)
+                self.control_bar.set_volume(saved_vol)
+            except ValueError:
+                pass
+
+        saved_font_str = self.db_service.get_setting("subtitle_font_size")
+        if saved_font_str is not None:
+            try:
+                self._subtitle_font_size = self.subtitle_overlay.set_font_size(int(saved_font_str))
+            except ValueError:
+                pass
+
+        self._fullscreen_hide_timer = QTimer(self)
+        self._fullscreen_hide_timer.setSingleShot(True)
+        self._fullscreen_hide_timer.setInterval(_FULLSCREEN_HIDE_DELAY_MS)
+        self._fullscreen_hide_timer.timeout.connect(self._maybe_hide_fullscreen_chrome)
+
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setInterval(AUTOSAVE_INTERVAL_MS)
         self._autosave_timer.timeout.connect(self._save_current_position)
         self._autosave_timer.start()
+
+        self._ui_ready = True
 
     def _build_ui(self) -> None:
         central = QWidget(self)
@@ -278,6 +332,10 @@ class MainWindow(QMainWindow):
         self._extract_sub_menu = sub_menu.addMenu("E&xtract Embedded Subtitle (MKV)")
         self._extract_sub_menu.setEnabled(False)
 
+        generate_whisper_action = QAction("Generate German Subtitles (&Whisper ASR)...", self)
+        generate_whisper_action.triggered.connect(self.start_whisper_generation)
+        sub_menu.addAction(generate_whisper_action)
+
         sub_menu.addSeparator()
 
         self._blur_action = QAction("Toggle English &Blur (B)", self, checkable=True)
@@ -316,8 +374,35 @@ class MainWindow(QMainWindow):
         reset_offset.triggered.connect(self.reset_subtitle_offset)
         sub_menu.addAction(reset_offset)
 
+        sub_menu.addSeparator()
+
+        larger_font = QAction("Larger Subtitle Font", self)
+        larger_font.setShortcut(QKeySequence("Ctrl+="))
+        larger_font.triggered.connect(lambda: self.adjust_subtitle_font_size(2))
+        sub_menu.addAction(larger_font)
+
+        smaller_font = QAction("Smaller Subtitle Font", self)
+        smaller_font.setShortcut(QKeySequence("Ctrl+-"))
+        smaller_font.triggered.connect(lambda: self.adjust_subtitle_font_size(-2))
+        sub_menu.addAction(smaller_font)
+
+        reset_font = QAction("Reset Subtitle Font Size", self)
+        reset_font.setShortcut(QKeySequence("Ctrl+0"))
+        reset_font.triggered.connect(self.reset_subtitle_font_size)
+        sub_menu.addAction(reset_font)
+
         # View menu
         view_menu = menu_bar.addMenu("&View")
+        self._transcript_drawer_action = QAction("Subtitle &Transcript (T)", self, checkable=True)
+        self._transcript_drawer_action.setChecked(False)
+        self._transcript_drawer_action.triggered.connect(lambda _checked: self.toggle_transcript_drawer())
+        view_menu.addAction(self._transcript_drawer_action)
+
+        self._vocab_drawer_action = QAction("&Vocabulary Drawer (V)", self, checkable=True)
+        self._vocab_drawer_action.setChecked(False)
+        self._vocab_drawer_action.triggered.connect(lambda _checked: self.toggle_vocab_drawer())
+        view_menu.addAction(self._vocab_drawer_action)
+
         fullscreen_action = QAction("&Fullscreen", self)
         fullscreen_action.triggered.connect(self.toggle_fullscreen)
         view_menu.addAction(fullscreen_action)
@@ -345,11 +430,15 @@ class MainWindow(QMainWindow):
             (Qt.Key.Key_B, lambda: self.state.set_blur_enabled(not self.state.blur_enabled)),
             (Qt.Key.Key_Z, lambda: self.shift_subtitle_offset(-SUBTITLE_OFFSET_STEP_MS)),
             (Qt.Key.Key_X, lambda: self.shift_subtitle_offset(SUBTITLE_OFFSET_STEP_MS)),
+            (Qt.Key.Key_V, self.toggle_vocab_drawer),
+            (Qt.Key.Key_T, self.toggle_transcript_drawer),
         ]
         for key, handler in shortcuts:
             sc = QShortcut(QKeySequence(key), self)
             sc.setContext(Qt.ShortcutContext.WindowShortcut)
             sc.activated.connect(handler)
+            if key != Qt.Key.Key_Escape:
+                self._playback_shortcuts.append(sc)
 
     def _connect_signals(self) -> None:
         # UI -> mpv / state
@@ -364,18 +453,37 @@ class MainWindow(QMainWindow):
         self.control_bar.blur_toggled.connect(self.state.set_blur_enabled)
         self.control_bar.auto_pause_toggled.connect(self.state.set_auto_pause_enabled)
         self.control_bar.line_loop_toggled.connect(self.state.set_line_loop_enabled)
+        self.control_bar.vocab_toggled.connect(self.toggle_vocab_drawer)
+        self.control_bar.transcript_toggled.connect(self.toggle_transcript_drawer)
+
+        self.vocab_drawer.vocabulary_changed.connect(self.state.notify_vocabulary_changed)
+        self.vocab_drawer.search_focus_changed.connect(self._set_shortcuts_typing_guard)
+        self.vocab_drawer.visibilityChanged.connect(self._on_vocab_drawer_visibility_changed)
+
+        self.transcript_drawer.cue_selected.connect(self._on_transcript_cue_selected)
+        self.transcript_drawer.search_focus_changed.connect(self._set_shortcuts_typing_guard)
+        self.transcript_drawer.visibilityChanged.connect(self._on_transcript_drawer_visibility_changed)
+
+        self.video_widget.clicked.connect(self.mpv_service.toggle_pause)
+        self.video_widget.double_clicked.connect(self.toggle_fullscreen)
+        self.video_widget.wheel_volume_delta.connect(self._adjust_volume)
+        self.video_widget.mouse_moved.connect(self._on_video_mouse_moved)
 
         self.subtitle_overlay.word_clicked.connect(self._on_subtitle_word_clicked)
+        self.subtitle_overlay.phrase_started.connect(self._on_phrase_started)
         self.lookup_popup.status_selected.connect(self._on_vocab_status_selected)
         self.lookup_popup.open_settings_requested.connect(self.open_settings_dialog)
+        self.lookup_popup.refresh_requested.connect(self._on_lookup_refresh_requested)
+        self.lookup_popup.export_anki_requested.connect(self._on_export_anki_requested)
+        self.lookup_popup.closed.connect(self._on_lookup_popup_closed)
 
         # State -> UI / sync engine
         self.state.file_loaded.connect(self._on_file_loaded)
         self.state.playback_state_changed.connect(self._on_playback_state_changed)
         self.state.time_pos_changed.connect(self._on_time_pos_changed)
         self.state.duration_changed.connect(self.control_bar.set_duration)
-        self.state.volume_changed.connect(self.control_bar.set_volume)
-        self.state.mute_changed.connect(self.control_bar.set_muted)
+        self.state.volume_changed.connect(self._on_volume_changed)
+        self.state.mute_changed.connect(self._on_mute_changed)
         self.state.speed_changed.connect(self._on_speed_changed)
         self.state.audio_tracks_changed.connect(self._on_audio_tracks_changed)
         self.state.blur_mode_changed.connect(self._on_blur_mode_changed)
@@ -384,6 +492,7 @@ class MainWindow(QMainWindow):
         self.state.sub_offset_changed.connect(self._on_sub_offset_changed)
         self.state.gender_highlight_changed.connect(self._on_gender_highlight_changed)
         self.state.vocabulary_changed.connect(self._refresh_vocabulary_highlighting)
+        self.state.vocabulary_changed.connect(self.vocab_drawer.refresh)
 
     def _prompt_open_file(self) -> None:
         patterns = " ".join(f"*{ext}" for ext in SUPPORTED_VIDEO_EXTENSIONS)
@@ -418,6 +527,7 @@ class MainWindow(QMainWindow):
         self.mpv_service.load_file(resolved, start_pos=saved_pos)
         self._load_subtitles_for_video(resolved)
         self._probe_embedded_subtitles(resolved)
+        self._maybe_warmup_ollama()
 
     def _load_subtitles_for_video(self, video_path: str) -> None:
         self._primary_track = SubtitleTrack()
@@ -426,6 +536,7 @@ class MainWindow(QMainWindow):
         self._last_auto_paused_idx = None
         self._loop_cue_index = None
         self.subtitle_overlay.clear()
+        self.transcript_drawer.set_cues([])
 
         sub_settings = self.db_service.get_subtitle_settings(video_path)
         self.state.set_sub_offset_ms(sub_settings["sub_offset_ms"])
@@ -469,6 +580,7 @@ class MainWindow(QMainWindow):
             self._last_auto_paused_idx = None
             self._loop_cue_index = None
             self.state.set_primary_sub(resolved, len(track))
+            self.transcript_drawer.set_cues(track.cues)
             if persist and self.state.current_file:
                 self.db_service.save_subtitle_settings(self.state.current_file, primary_sub_path=resolved)
         else:
@@ -625,6 +737,7 @@ class MainWindow(QMainWindow):
             if new_idx is not None:
                 self._last_auto_paused_idx = None
             self._active_primary_idx = new_idx
+            self.transcript_drawer.set_active_cue_index(new_idx)
 
     def _jump_to_cue(self, cue) -> None:
         if cue is None:
@@ -673,7 +786,9 @@ class MainWindow(QMainWindow):
             self.db_service.save_subtitle_settings(self.state.current_file, sub_offset_ms=new_offset)
         self._sync_subtitles(self.mpv_service.get_time_pos())
         sign = "+" if new_offset > 0 else ""
-        self.control_bar.show_status(f"Subtitle offset: {sign}{new_offset}ms", timeout_ms=2000)
+        msg = f"Subtitle offset: {sign}{new_offset}ms"
+        self.control_bar.show_status(msg, timeout_ms=2000)
+        self.video_widget.show_osd(msg)
 
     def reset_subtitle_offset(self) -> None:
         self.state.set_sub_offset_ms(0)
@@ -681,6 +796,7 @@ class MainWindow(QMainWindow):
             self.db_service.save_subtitle_settings(self.state.current_file, sub_offset_ms=0)
         self._sync_subtitles(self.mpv_service.get_time_pos())
         self.control_bar.show_status("Subtitle offset reset (0ms)", timeout_ms=2000)
+        self.video_widget.show_osd("Subtitle offset: 0ms")
 
     def _on_blur_mode_changed(self, enabled: bool) -> None:
         self.subtitle_overlay.set_blur_enabled(enabled)
@@ -693,7 +809,9 @@ class MainWindow(QMainWindow):
         if self._auto_pause_action is not None:
             self._auto_pause_action.setChecked(enabled)
         self._last_auto_paused_idx = None
-        self.control_bar.show_status(f"Auto-Pause: {'ON' if enabled else 'OFF'}", timeout_ms=1800)
+        msg = f"Auto-Pause: {'ON' if enabled else 'OFF'}"
+        self.control_bar.show_status(msg, timeout_ms=1800)
+        self.video_widget.show_osd(msg)
 
     def _on_line_loop_changed(self, enabled: bool) -> None:
         self.control_bar.set_line_loop_enabled(enabled)
@@ -705,45 +823,77 @@ class MainWindow(QMainWindow):
             self._loop_cue_index = cue.index if cue is not None else None
         else:
             self._loop_cue_index = None
-        self.control_bar.show_status(f"Line Loop: {'ON' if enabled else 'OFF'}", timeout_ms=1800)
+        msg = f"Line Loop: {'ON' if enabled else 'OFF'}"
+        self.control_bar.show_status(msg, timeout_ms=1800)
+        self.video_widget.show_osd(msg)
 
     def _on_sub_offset_changed(self, offset_ms: int) -> None:
         self.control_bar.set_sub_offset_ms(offset_ms)
 
-    def _on_subtitle_word_clicked(self, word: str, german: str, english: str) -> None:
+    def _on_phrase_started(self, first_word: str) -> None:
+        if not self.lookup_popup.isVisible():
+            self._was_playing_before_lookup = self.state.is_playing
+        self.mpv_service.pause()
+        self.control_bar.show_status(
+            f'Phrase start: "{first_word}" — Shift+Click end word to look up',
+            timeout_ms=4000,
+        )
+
+    def _on_subtitle_word_clicked(
+        self,
+        word: str,
+        german: str,
+        english: str,
+        force_refresh: bool = False,
+    ) -> None:
+        if not force_refresh and not self.lookup_popup.isVisible() and not self._was_playing_before_lookup:
+            self._was_playing_before_lookup = self.state.is_playing
         self.mpv_service.pause()
         self._lookup_request_id += 1
         req_id = self._lookup_request_id
-        self._pending_lookup_context = (word, german)
+        self._pending_lookup_context = (word, german, english)
 
         anchor_widget = self.subtitle_overlay.container
         anchor_pos = anchor_widget.mapToGlobal(QPoint(anchor_widget.width() // 2, 0))
         bounds = self.geometry()
 
-        cached = self.db_service.get_cached_lookup(word, german)
-        if cached is not None:
-            vocab = self.db_service.get_vocab_by_lemma(cached.lemma)
-            self.lookup_popup.show_result(cached, vocab.status if vocab is not None else None)
-            self.lookup_popup.position_near(anchor_pos, bounds)
-            self.lookup_popup.show()
-            return
+        if force_refresh:
+            self.db_service.delete_cached_lookup(word, german)
+        else:
+            cached = self.db_service.get_cached_lookup(word, german)
+            if cached is not None:
+                vocab = self.db_service.get_vocab_by_lemma(cached.lemma)
+                self.lookup_popup.show_result(cached, vocab.status if vocab is not None else None)
+                self.lookup_popup.position_near(anchor_pos, bounds)
+                self.lookup_popup.show()
+                return
 
-        self.lookup_popup.show_loading(word, german)
+        config = load_llm_config(self.db_service)
+        cold_local_hint = (
+            config.provider == "ollama"
+            and self._warmed_ollama_key != (config.base_url, config.model)
+        )
+        self.lookup_popup.show_loading(word, german, cold_local_hint=cold_local_hint)
         self.lookup_popup.position_near(anchor_pos, bounds)
         self.lookup_popup.show()
 
-        config = load_llm_config(self.db_service)
         worker = LookupWorker(req_id, config, word, german, english, self)
         worker.result_ready.connect(self._on_lookup_result_ready)
         worker.error_occurred.connect(self._on_lookup_error)
         self._lookup_worker = worker
         worker.start()
 
+    def _on_lookup_refresh_requested(self) -> None:
+        if self._pending_lookup_context is None:
+            return
+        word, german, english = self._pending_lookup_context
+        self._on_subtitle_word_clicked(word, german, english, force_refresh=True)
+
     def _on_lookup_result_ready(self, request_id: int, result: LookupResult) -> None:
         if request_id != self._lookup_request_id or self._closed:
             return
         if self._pending_lookup_context is not None:
-            word, german = self._pending_lookup_context
+            word, german, _english = self._pending_lookup_context
             self.db_service.save_cached_lookup(word, german, result)
         vocab = self.db_service.get_vocab_by_lemma(result.lemma)
         self.lookup_popup.show_result(result, vocab.status if vocab is not None else None)
@@ -761,6 +911,47 @@ class MainWindow(QMainWindow):
         anchor_pos = anchor_widget.mapToGlobal(QPoint(anchor_widget.width() // 2, 0))
         self.lookup_popup.position_near(anchor_pos, self.geometry())
 
+    def _on_lookup_popup_closed(self) -> None:
+        if self._closed:
+            return
+        self.subtitle_overlay.clear_selection()
+        should_resume = (
+            self._was_playing_before_lookup
+            and (self.db_service.get_setting("auto_resume_on_lookup_close", "0") or "0") == "1"
+        )
+        self._was_playing_before_lookup = False
+        if should_resume:
+            self.mpv_service.play()
+
+    def adjust_subtitle_font_size(self, delta: int) -> None:
+        new_size = self.subtitle_overlay.set_font_size(self._subtitle_font_size + int(delta))
+        self._subtitle_font_size = new_size
+        self.db_service.set_setting("subtitle_font_size", str(new_size))
+        self.video_widget.show_osd(f"Subtitle size: {new_size}px", timeout_ms=900)
+
+    def reset_subtitle_font_size(self) -> None:
+        new_size = self.subtitle_overlay.set_font_size(DEFAULT_SUBTITLE_FONT_SIZE)
+        self._subtitle_font_size = new_size
+        self.db_service.set_setting("subtitle_font_size", str(new_size))
+        self.video_widget.show_osd(f"Subtitle size: {new_size}px", timeout_ms=900)
+
+    def toggle_transcript_drawer(self) -> None:
+        if self.transcript_drawer.isVisible():
+            self.transcript_drawer.hide()
+        else:
+            self.transcript_drawer.show()
+
+    def _on_transcript_drawer_visibility_changed(self, visible: bool) -> None:
+        self.control_bar.set_transcript_open(visible)
+        if self._transcript_drawer_action is not None:
+            self._transcript_drawer_action.setChecked(visible)
+
+    def _on_transcript_cue_selected(self, cue_start_time: float) -> None:
+        self._last_auto_paused_idx = None
+        target = self._cue_to_media_time(cue_start_time)
+        self.mpv_service.seek(target)
+        self._sync_subtitles(target)
+
     def _on_vocab_status_selected(self, result: LookupResult, status: str) -> None:
         entry = self.db_service.upsert_vocab(
             lemma=result.lemma or result.word,
@@ -771,8 +962,125 @@ class MainWindow(QMainWindow):
         self.state.notify_vocabulary_changed()
         self.control_bar.show_status(f'Saved "{entry.lemma}" as {entry.status}', timeout_ms=2200)
 
+    def _on_export_anki_requested(self, result: LookupResult) -> None:
+        german = ""
+        english = ""
+        if self._pending_lookup_context is not None:
+            _word, german, english = self._pending_lookup_context
+
+        cue_start: float | None = None
+        cue_end: float | None = None
+        if self._active_primary_idx is not None and 0 <= self._active_primary_idx < len(self._primary_track):
+            cue = self._primary_track.cues[self._active_primary_idx]
+            cue_start = self._cue_to_media_time(cue.start_time)
+            cue_end = self._cue_to_media_time(cue.end_time)
+
+        self.lookup_popup.set_anki_busy(True, "Exporting...")
+        config = load_anki_config(self.db_service)
+        worker = AnkiExportWorker(
+            config=config,
+            result=result,
+            german_sentence=german,
+            english_sentence=english,
+            video_path=self.state.current_file,
+            cue_start=cue_start,
+            cue_end=cue_end,
+            parent=self,
+        )
+        worker.exported.connect(self._on_anki_exported)
+        worker.error_occurred.connect(self._on_anki_error)
+        worker.finished.connect(
+            lambda w=worker: self._anki_workers.remove(w) if w in self._anki_workers else None
+        )
+        self._anki_workers.append(worker)
+        worker.start()
+
+    def _on_anki_exported(self, _note_id: int, lemma: str) -> None:
+        self.lookup_popup.set_anki_busy(False, "Exported ✓")
+        msg = f'Exported "{lemma}" to Anki'
+        self.control_bar.show_status(msg, timeout_ms=3000)
+        self.video_widget.show_osd(msg, timeout_ms=1400)
+
+    def _on_anki_error(self, message: str) -> None:
+        self.lookup_popup.set_anki_busy(False, "Export to Anki")
+        self.control_bar.show_status(f"Anki export failed: {message}", timeout_ms=5000)
+
+    def start_whisper_generation(self) -> None:
+        if not self.state.current_file or not os.path.isfile(self.state.current_file):
+            self.control_bar.show_status("Open a video file first", timeout_ms=2500)
+            return
+        if not is_ffmpeg_available():
+            self.control_bar.show_status("ffmpeg is required for Whisper ASR", timeout_ms=3500)
+            return
+        if not is_whisper_available():
+            self.control_bar.show_status("faster-whisper is not installed", timeout_ms=3500)
+            return
+        if self._whisper_worker is not None and self._whisper_worker.isRunning():
+            self.control_bar.show_status("Whisper generation already running", timeout_ms=2500)
+            return
+
+        model_size = self.db_service.get_setting("whisper_model", DEFAULT_WHISPER_MODEL) or DEFAULT_WHISPER_MODEL
+        dialog = QProgressDialog(f"Preparing Whisper ({model_size})...", "Cancel", 0, 100, self)
+        dialog.setWindowTitle("Generate German Subtitles (Whisper)")
+        dialog.setWindowModality(Qt.WindowModality.NonModal)
+        dialog.setMinimumDuration(0)
+        dialog.setValue(0)
+        self._whisper_dialog = dialog
+
+        worker = WhisperWorker(self.state.current_file, model_size=model_size, parent=self)
+        worker.progress_changed.connect(self._on_whisper_progress)
+        worker.finished_srt.connect(self._on_whisper_finished)
+        worker.error_occurred.connect(self._on_whisper_error)
+        worker.cancelled.connect(self._on_whisper_cancelled)
+        dialog.canceled.connect(worker.requestInterruption)
+        self._whisper_worker = worker
+        dialog.show()
+        worker.start()
+
+    def _on_whisper_progress(self, percent: int, message: str) -> None:
+        if self._whisper_dialog is not None:
+            self._whisper_dialog.setValue(max(0, min(100, int(percent))))
+            self._whisper_dialog.setLabelText(message)
+
+    def _on_whisper_finished(self, srt_path: str) -> None:
+        if self._whisper_dialog is not None:
+            self._whisper_dialog.close()
+            self._whisper_dialog = None
+        if self.load_subtitle_file(srt_path, role="primary", persist=True):
+            msg = "Generated & loaded German subtitles"
+            self.control_bar.show_status(msg, timeout_ms=4000)
+            self.video_widget.show_osd(msg, timeout_ms=1600)
+
+    def _on_whisper_error(self, message: str) -> None:
+        if self._whisper_dialog is not None:
+            self._whisper_dialog.close()
+            self._whisper_dialog = None
+        self.control_bar.show_status(f"Whisper error: {message}", timeout_ms=5000)
+
+    def _on_whisper_cancelled(self) -> None:
+        if self._whisper_dialog is not None:
+            self._whisper_dialog.close()
+            self._whisper_dialog = None
+        self.control_bar.show_status("Whisper generation cancelled", timeout_ms=2500)
+
     def _refresh_vocabulary_highlighting(self) -> None:
         self.subtitle_overlay.set_vocabulary_map(self.db_service.get_vocab_lookup_map())
+
+    def toggle_vocab_drawer(self) -> None:
+        if self.vocab_drawer.isVisible():
+            self.vocab_drawer.hide()
+        else:
+            self.vocab_drawer.refresh()
+            self.vocab_drawer.show()
+
+    def _on_vocab_drawer_visibility_changed(self, visible: bool) -> None:
+        self.control_bar.set_vocab_open(visible)
+        if self._vocab_drawer_action is not None:
+            self._vocab_drawer_action.setChecked(visible)
+
+    def _set_shortcuts_typing_guard(self, is_typing: bool) -> None:
+        for sc in self._playback_shortcuts:
+            sc.setEnabled(not is_typing)
 
     def _toggle_gender_highlight(self, enabled: bool) -> None:
         self.db_service.set_setting("gender_highlight_enabled", "1" if enabled else "0")
@@ -790,6 +1098,37 @@ class MainWindow(QMainWindow):
             gender_enabled = (self.db_service.get_setting("gender_highlight_enabled", "0") or "0") == "1"
             self.state.set_gender_highlight_enabled(gender_enabled)
             self.control_bar.show_status("Settings saved", timeout_ms=1800)
+            self._warmed_ollama_key = None
+            self._maybe_warmup_ollama()
+
+    def _maybe_warmup_ollama(self) -> None:
+        if self._closed:
+            return
+        config = load_llm_config(self.db_service)
+        if config.provider != "ollama" or not config.model:
+            return
+        key = (config.base_url, config.model)
+        if self._warmed_ollama_key == key:
+            return
+        if self._warmup_worker is not None and self._warmup_worker.isRunning():
+            return
+
+        worker = WarmupWorker(config, self)
+        worker.warmup_finished.connect(
+            lambda ok, model, k=key: self._on_warmup_finished(ok, model, k)
+        )
+        self._warmup_worker = worker
+        self.control_bar.show_status("Warming local AI model...", timeout_ms=0)
+        worker.start()
+
+    def _on_warmup_finished(self, ok: bool, model: str, key: tuple[str, str]) -> None:
+        if self._closed:
+            return
+        if ok:
+            self._warmed_ollama_key = key
+            self.control_bar.show_status(f"Local AI ready ({model})", timeout_ms=2500)
+        else:
+            self.control_bar.show_status("", timeout_ms=0)
 
     def _save_current_position(self) -> None:
         if not self.state.current_file:
@@ -804,11 +1143,28 @@ class MainWindow(QMainWindow):
         self.control_bar.set_playing(playing)
         if not playing:
             self._save_current_position()
+            self._show_fullscreen_chrome()
+        elif self.isFullScreen():
+            self._fullscreen_hide_timer.start()
+        if self._ui_ready and self.state.current_file:
+            self.video_widget.show_osd("Playing" if playing else "Paused", timeout_ms=900)
+
+    def _on_volume_changed(self, volume: int) -> None:
+        self.control_bar.set_volume(volume)
+        if self._ui_ready:
+            self.video_widget.show_osd(f"Volume: {volume}%", timeout_ms=900)
+
+    def _on_mute_changed(self, muted: bool) -> None:
+        self.control_bar.set_muted(muted)
+        if self._ui_ready:
+            self.video_widget.show_osd("Muted" if muted else "Unmuted", timeout_ms=900)
 
     def _on_speed_changed(self, speed: float) -> None:
         self.control_bar.set_speed(speed)
         for preset, action in self._speed_actions.items():
             action.setChecked(abs(preset - speed) < 1e-3)
+        if self._ui_ready:
+            self.video_widget.show_osd(f"Speed: {speed:g}x", timeout_ms=900)
 
     def _on_audio_tracks_changed(self, tracks: list[dict]) -> None:
         self.control_bar.set_audio_tracks(tracks)
@@ -846,34 +1202,91 @@ class MainWindow(QMainWindow):
         else:
             self.menuBar().setVisible(False)
             self.showFullScreen()
+            self._fullscreen_hide_timer.start()
 
     def _exit_fullscreen(self) -> None:
         if self.isFullScreen():
+            self._fullscreen_hide_timer.stop()
             self.menuBar().setVisible(True)
+            self._show_fullscreen_chrome()
             self.showNormal()
 
+    def _show_fullscreen_chrome(self) -> None:
+        self.control_bar.setVisible(True)
+        self.video_widget.unsetCursor()
+
+    def _on_video_mouse_moved(self) -> None:
+        if self.isFullScreen():
+            self._show_fullscreen_chrome()
+            self._fullscreen_hide_timer.start()
+
+    def _maybe_hide_fullscreen_chrome(self) -> None:
+        if (
+            not self.isFullScreen()
+            or not self.state.is_playing
+            or self.control_bar.underMouse()
+            or self.subtitle_overlay.container.underMouse()
+            or self.lookup_popup.isVisible()
+        ):
+            return
+        self.control_bar.setVisible(False)
+        self.video_widget.setCursor(Qt.CursorShape.BlankCursor)
+
+    def _infer_dropped_subtitle_role(self, file_path: str) -> str:
+        tags = {part for part in re.split(r"[._\-\s]+", Path(file_path).stem.lower()) if part}
+        return "secondary" if (tags & _ENGLISH_SUB_TAGS) else "primary"
+
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        supported = SUPPORTED_VIDEO_EXTENSIONS + SUPPORTED_SUBTITLE_EXTENSIONS
         if event.mimeData().hasUrls():
             for url in event.mimeData().urls():
-                if url.isLocalFile() and url.toLocalFile().lower().endswith(SUPPORTED_VIDEO_EXTENSIONS):
+                if url.isLocalFile() and url.toLocalFile().lower().endswith(supported):
                     event.acceptProposedAction()
                     return
         event.ignore()
 
     def dropEvent(self, event: QDropEvent) -> None:
         for url in event.mimeData().urls():
-            if url.isLocalFile():
-                local_path = url.toLocalFile()
-                if local_path.lower().endswith(SUPPORTED_VIDEO_EXTENSIONS):
-                    self.open_file(local_path)
-                    event.acceptProposedAction()
-                    return
+            if not url.isLocalFile():
+                continue
+            local_path = url.toLocalFile()
+            lower = local_path.lower()
+            if lower.endswith(SUPPORTED_VIDEO_EXTENSIONS):
+                self.open_file(local_path)
+                event.acceptProposedAction()
+                return
+            if lower.endswith(SUPPORTED_SUBTITLE_EXTENSIONS):
+                role = self._infer_dropped_subtitle_role(local_path)
+                if self.load_subtitle_file(local_path, role=role, persist=True):
+                    label = "English" if role == "secondary" else "German"
+                    msg = f"Loaded {label} subtitles"
+                    self.control_bar.show_status(msg, timeout_ms=2500)
+                    self.video_widget.show_osd(msg, timeout_ms=1400)
+                event.acceptProposedAction()
+                return
         event.ignore()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._closed:
             self._closed = True
+            self._fullscreen_hide_timer.stop()
             self._autosave_timer.stop()
+            self.db_service.set_setting("last_volume", str(self.state.volume))
+            if self._whisper_worker is not None and self._whisper_worker.isRunning():
+                self._whisper_worker.requestInterruption()
+                self._whisper_worker.quit()
+                if not self._whisper_worker.wait(300):
+                    self._whisper_worker.terminate()
+                    self._whisper_worker.wait(200)
+            for worker in list(self._anki_workers):
+                if worker.isRunning():
+                    worker.quit()
+                    worker.wait(300)
+            if self._warmup_worker is not None and self._warmup_worker.isRunning():
+                self._warmup_worker.quit()
+                if not self._warmup_worker.wait(200):
+                    self._warmup_worker.terminate()
+                    self._warmup_worker.wait(200)
             if self._lookup_worker is not None and self._lookup_worker.isRunning():
                 self._lookup_worker.quit()
                 self._lookup_worker.wait(500)

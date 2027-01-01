@@ -91,6 +91,8 @@ class ControlBar(QWidget):
     blur_toggled = Signal(bool)
     auto_pause_toggled = Signal(bool)
     line_loop_toggled = Signal(bool)
+    vocab_toggled = Signal()
+    transcript_toggled = Signal()
 
     _SLIDER_RESOLUTION = 10000
     _SCRUB_THROTTLE_SECONDS = 0.08
@@ -200,6 +202,24 @@ class ControlBar(QWidget):
         self.loop_btn.setToolTip("Loop the current German subtitle line (L)")
         self.loop_btn.clicked.connect(lambda checked: self.line_loop_toggled.emit(bool(checked)))
         row.addWidget(self.loop_btn)
+
+        self.vocab_btn = QPushButton("Vocab")
+        self.vocab_btn.setObjectName("modeButton")
+        self.vocab_btn.setCheckable(True)
+        self.vocab_btn.setChecked(False)
+        self.vocab_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.vocab_btn.setToolTip("Toggle Vocabulary Drawer (V)")
+        self.vocab_btn.clicked.connect(lambda _checked: self.vocab_toggled.emit())
+        row.addWidget(self.vocab_btn)
+
+        self.transcript_btn = QPushButton("Transcript")
+        self.transcript_btn.setObjectName("modeButton")
+        self.transcript_btn.setCheckable(True)
+        self.transcript_btn.setChecked(False)
+        self.transcript_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.transcript_btn.setToolTip("Toggle Subtitle Transcript Sidebar (T)")
+        self.transcript_btn.clicked.connect(lambda _checked: self.transcript_toggled.emit())
+        row.addWidget(self.transcript_btn)
 
         # Audio track selector
         self.audio_combo = QComboBox()
@@ -339,6 +359,16 @@ class ControlBar(QWidget):
         self.loop_btn.blockSignals(True)
         self.loop_btn.setChecked(bool(enabled))
         self.loop_btn.blockSignals(False)
+
+    def set_vocab_open(self, is_open: bool) -> None:
+        self.vocab_btn.blockSignals(True)
+        self.vocab_btn.setChecked(bool(is_open))
+        self.vocab_btn.blockSignals(False)
+
+    def set_transcript_open(self, is_open: bool) -> None:
+        self.transcript_btn.blockSignals(True)
+        self.transcript_btn.setChecked(bool(is_open))
+        self.transcript_btn.blockSignals(False)
 
     def set_sub_offset_ms(self, offset_ms: int) -> None:
         if offset_ms == 0:

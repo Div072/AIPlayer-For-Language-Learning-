@@ -89,6 +89,107 @@ def extract_subtitle_track(
     return out
 
 
+def clip_audio(
+    video_path: str | Path,
+    start_time: float,
+    end_time: float,
+    output_path: str | Path,
+    pad_seconds: float = 0.2,
+) -> Path:
+    """Clip a subtitle segment's audio (with padding) to an .mp3 file via ffmpeg."""
+    if not is_ffmpeg_available():
+        raise RuntimeError("ffmpeg is not installed or not found on PATH.")
+
+    clip_start = max(0.0, float(start_time) - float(pad_seconds))
+    clip_end = max(clip_start + 0.2, float(end_time) + float(pad_seconds))
+    clip_duration = clip_end - clip_start
+
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-ss",
+        f"{clip_start:.3f}",
+        "-t",
+        f"{clip_duration:.3f}",
+        "-i",
+        str(video_path),
+        "-vn",
+        "-acodec",
+        "libmp3lame",
+        "-q:a",
+        "4",
+        str(out),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f"ffmpeg audio clip failed ({result.returncode})")
+    return out
+
+
+def capture_frame(
+    video_path: str | Path,
+    timestamp: float,
+    output_path: str | Path,
+) -> Path:
+    """Capture a single JPEG frame (scaled to max width 640px) at timestamp via ffmpeg."""
+    if not is_ffmpeg_available():
+        raise RuntimeError("ffmpeg is not installed or not found on PATH.")
+
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-ss",
+        f"{max(0.0, float(timestamp)):.3f}",
+        "-i",
+        str(video_path),
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale='min(640,iw)':-2",
+        "-q:v",
+        "3",
+        str(out),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f"ffmpeg frame capture failed ({result.returncode})")
+    return out
+
+
+def extract_audio_wav(
+    video_path: str | Path,
+    output_path: str | Path,
+) -> Path:
+    """Extract the full audio track to 16kHz mono PCM WAV for Whisper ASR."""
+    if not is_ffmpeg_available():
+        raise RuntimeError("ffmpeg is not installed or not found on PATH.")
+
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(video_path),
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-c:a",
+        "pcm_s16le",
+        str(out),
+    ]
+    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f"ffmpeg WAV extraction failed ({result.returncode})")
+    return out
+
+
 class SubTrackListWorker(QThread):
     """Background worker that probes embedded subtitle tracks via ffprobe."""
 

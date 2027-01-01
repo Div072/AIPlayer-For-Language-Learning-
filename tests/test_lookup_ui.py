@@ -35,6 +35,7 @@ def test_lookup_popup_states_and_status_signal() -> None:
         lemma="der Tisch",
         part_of_speech="noun",
         gender="masculine",
+        plural="die Tische",
         contextual_meaning="table",
         grammar_note="Dative singular.",
         compound_breakdown=None,
@@ -42,6 +43,8 @@ def test_lookup_popup_states_and_status_signal() -> None:
     )
     popup.show_result(result, current_status="new")
     assert popup.lemma_label.text() == "der Tisch"
+    assert popup.plural_label.isHidden() is False
+    assert popup.plural_label.text() == "Plural: die Tische"
     assert popup.cache_badge.isHidden() is False
     assert popup.status_row.isHidden() is False
     assert popup._status_buttons["new"].isChecked() is True
@@ -52,6 +55,64 @@ def test_lookup_popup_states_and_status_signal() -> None:
     popup.show_error("Tisch", "Missing API key")
     assert popup.error_label.isHidden() is False
     assert popup.settings_btn.isHidden() is False
+    assert popup.verb_forms_label.isHidden() is True
+
+    irr_verb = LookupResult(
+        word="trage",
+        lemma="tragen",
+        part_of_speech="verb",
+        gender=None,
+        contextual_meaning="to wear",
+        grammar_note="",
+        verb_type="irregular",
+        irregular_forms="trägt · trug · hat getragen",
+    )
+    popup.show_result(irr_verb)
+    assert popup.pos_badge.text() == "verb · irregular"
+    assert popup.verb_forms_label.isHidden() is False
+    assert popup.verb_forms_label.text() == "Forms: trägt · trug · hat getragen"
+
+    reg_verb = LookupResult(
+        word="versucht",
+        lemma="versuchen",
+        part_of_speech="verb",
+        gender=None,
+        contextual_meaning="tried",
+        grammar_note="",
+        verb_type="regular",
+        irregular_forms=None,
+    )
+    popup.show_result(reg_verb)
+    assert popup.pos_badge.text() == "verb · regular"
+    assert popup.verb_forms_label.isHidden() is True
+    assert popup.anki_btn.isHidden() is False
+
+    anki_emitted: list[str] = []
+    popup.export_anki_requested.connect(lambda res: anki_emitted.append(res.lemma))
+    popup.anki_btn.click()
+    assert anki_emitted == ["versuchen"]
+    popup.close()
+
+
+def test_lookup_popup_expands_dynamically_for_long_phrase_and_note() -> None:
+    _get_app()
+    popup = LookupPopup()
+    long_result = LookupResult(
+        word="die Krankenversicherungsnummer",
+        lemma="die Krankenversicherungsnummer",
+        part_of_speech="noun",
+        gender="feminine",
+        contextual_meaning="health insurance number (used on official German forms)",
+        grammar_note=(
+            "Compound feminine noun taking the article 'die' because the final element "
+            "'Nummer' determines the gender of the entire compound."
+        ),
+        compound_breakdown="Kranken + Versicherung + Nummer",
+    )
+    popup.show_result(long_result)
+    assert popup.width() >= 430
+    assert popup.height() >= popup.layout().totalHeightForWidth(popup.width())
+    assert popup.badge_row.isHidden() is False
     popup.close()
 
 
@@ -92,11 +153,15 @@ def test_settings_dialog_round_trip(tmp_path: Path) -> None:
         dlg.model_edit.setText("qwen2.5:3b")
         dlg.base_url_edit.setText("http://127.0.0.1:11434")
         dlg.gender_highlight_cb.setChecked(True)
+        dlg.anki_deck_edit.setText("German Immersion")
+        dlg.whisper_model_combo.setCurrentIndex(dlg.whisper_model_combo.findData("base"))
         dlg._save_and_accept()
 
         assert db.get_setting("llm_provider") == "ollama"
         assert db.get_setting("llm_model") == "qwen2.5:3b"
         assert db.get_setting("llm_base_url") == "http://127.0.0.1:11434"
         assert db.get_setting("gender_highlight_enabled") == "1"
+        assert db.get_setting("anki_deck") == "German Immersion"
+        assert db.get_setting("whisper_model") == "base"
     finally:
         db.close()

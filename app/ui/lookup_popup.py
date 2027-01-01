@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -56,6 +57,10 @@ QLabel {
     font-size: 15px;
     font-weight: 600;
     color: #f0f6fc;
+}
+#popupVerbForms {
+    font-size: 12px;
+    color: #d2a8ff;
 }
 #popupCompound {
     font-size: 12px;
@@ -121,82 +126,98 @@ class LookupPopup(QFrame):
 
     status_selected = Signal(object, str)  # (LookupResult, "new"|"learning"|"known")
     open_settings_requested = Signal()
+    refresh_requested = Signal()
+    export_anki_requested = Signal(object)  # LookupResult
+    closed = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
         self.setObjectName("lookupPopup")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(_POPUP_STYLESHEET)
-        self.setFixedWidth(360)
+        self.setMinimumWidth(340)
+        self.setMaximumWidth(520)
 
         self._current_result: LookupResult | None = None
         self._build_ui()
 
+    def _make_wrapping_label(self, obj_name: str, visible: bool = True) -> QLabel:
+        lbl = QLabel("")
+        lbl.setObjectName(obj_name)
+        lbl.setWordWrap(True)
+        lbl.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
+        lbl.setVisible(visible)
+        return lbl
+
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 12)
-        root.setSpacing(8)
+        root.setSpacing(6)
 
-        # Header row: lemma + badges + close button
+        # Row 1: Title (full width, wrapped) + action icons
         header = QHBoxLayout()
         header.setSpacing(6)
 
-        self.lemma_label = QLabel("")
-        self.lemma_label.setObjectName("popupLemma")
-        self.lemma_label.setWordWrap(True)
+        self.lemma_label = self._make_wrapping_label("popupLemma", visible=True)
         header.addWidget(self.lemma_label, stretch=1)
 
-        self.pos_badge = QLabel("")
-        self.pos_badge.setObjectName("posBadge")
-        self.pos_badge.setVisible(False)
-        header.addWidget(self.pos_badge)
-
-        self.cache_badge = QLabel("Cached")
-        self.cache_badge.setObjectName("cacheBadge")
-        self.cache_badge.setVisible(False)
-        header.addWidget(self.cache_badge)
+        self.refresh_btn = QPushButton("↻")
+        self.refresh_btn.setObjectName("closeBtn")
+        self.refresh_btn.setToolTip("Re-run AI lookup (bypass cache)")
+        self.refresh_btn.setFixedWidth(24)
+        self.refresh_btn.setVisible(False)
+        self.refresh_btn.clicked.connect(self.refresh_requested.emit)
+        header.addWidget(self.refresh_btn, alignment=Qt.AlignmentFlag.AlignTop)
 
         close_btn = QPushButton("×")
         close_btn.setObjectName("closeBtn")
         close_btn.setFixedWidth(22)
         close_btn.clicked.connect(self.hide)
-        header.addWidget(close_btn)
+        header.addWidget(close_btn, alignment=Qt.AlignmentFlag.AlignTop)
         root.addLayout(header)
 
+        # Row 2: Badges (kept separate so long lemmas/phrases never squeeze or clip)
+        self.badge_row = QWidget(self)
+        badge_layout = QHBoxLayout(self.badge_row)
+        badge_layout.setContentsMargins(0, 0, 0, 2)
+        badge_layout.setSpacing(6)
+
+        self.pos_badge = QLabel("")
+        self.pos_badge.setObjectName("posBadge")
+        self.pos_badge.setVisible(False)
+        badge_layout.addWidget(self.pos_badge)
+
+        self.cache_badge = QLabel("Cached")
+        self.cache_badge.setObjectName("cacheBadge")
+        self.cache_badge.setVisible(False)
+        badge_layout.addWidget(self.cache_badge)
+        badge_layout.addStretch(1)
+        self.badge_row.setVisible(False)
+        root.addWidget(self.badge_row)
+
         # Body labels
-        self.status_message = QLabel("")
-        self.status_message.setObjectName("popupNote")
-        self.status_message.setWordWrap(True)
-        self.status_message.setVisible(False)
+        self.status_message = self._make_wrapping_label("popupNote", visible=False)
         root.addWidget(self.status_message)
 
-        self.meaning_label = QLabel("")
-        self.meaning_label.setObjectName("popupMeaning")
-        self.meaning_label.setWordWrap(True)
+        self.meaning_label = self._make_wrapping_label("popupMeaning", visible=True)
         root.addWidget(self.meaning_label)
 
-        self.compound_label = QLabel("")
-        self.compound_label.setObjectName("popupCompound")
-        self.compound_label.setWordWrap(True)
-        self.compound_label.setVisible(False)
+        self.plural_label = self._make_wrapping_label("popupCompound", visible=False)
+        root.addWidget(self.plural_label)
+
+        self.verb_forms_label = self._make_wrapping_label("popupVerbForms", visible=False)
+        root.addWidget(self.verb_forms_label)
+
+        self.compound_label = self._make_wrapping_label("popupCompound", visible=False)
         root.addWidget(self.compound_label)
 
-        self.note_label = QLabel("")
-        self.note_label.setObjectName("popupNote")
-        self.note_label.setWordWrap(True)
-        self.note_label.setVisible(False)
+        self.note_label = self._make_wrapping_label("popupNote", visible=False)
         root.addWidget(self.note_label)
 
-        self.context_label = QLabel("")
-        self.context_label.setObjectName("popupContext")
-        self.context_label.setWordWrap(True)
-        self.context_label.setVisible(False)
+        self.context_label = self._make_wrapping_label("popupContext", visible=False)
         root.addWidget(self.context_label)
 
-        self.error_label = QLabel("")
-        self.error_label.setObjectName("popupError")
-        self.error_label.setWordWrap(True)
-        self.error_label.setVisible(False)
+        self.error_label = self._make_wrapping_label("popupError", visible=False)
         root.addWidget(self.error_label)
 
         # Settings button (shown on error)
@@ -253,6 +274,39 @@ class LookupPopup(QFrame):
 
         root.addWidget(self.status_row)
 
+        self.anki_btn = QPushButton("Export to Anki")
+        self.anki_btn.setVisible(False)
+        self.anki_btn.setStyleSheet(
+            """
+            QPushButton {
+                background-color: #21262d;
+                border: 1px solid #30363d;
+                border-radius: 5px;
+                padding: 5px 10px;
+                color: #e6edf3;
+                font-size: 12px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background-color: #2d4b7a;
+                border-color: #58a6ff;
+            }
+            QPushButton:disabled {
+                color: #8b949e;
+            }
+            """
+        )
+        self.anki_btn.clicked.connect(self._on_export_anki_clicked)
+        root.addWidget(self.anki_btn)
+
+    def _on_export_anki_clicked(self) -> None:
+        if self._current_result is not None:
+            self.export_anki_requested.emit(self._current_result)
+
+    def set_anki_busy(self, busy: bool, text: str = "Export to Anki") -> None:
+        self.anki_btn.setEnabled(not busy)
+        self.anki_btn.setText(text)
+
     def _on_status_clicked(self, status: str) -> None:
         if self._current_result is not None:
             self.status_selected.emit(self._current_result, status)
@@ -267,21 +321,61 @@ class LookupPopup(QFrame):
             btn.setChecked(status == key)
         self._status_group.setExclusive(True)
 
-    def show_loading(self, word: str, german_sentence: str = "") -> None:
+    def _refit_size(self) -> None:
+        """Dynamically size popup width & height so long words/phrases/notes never clip."""
+        texts = [
+            self.lemma_label.text(),
+            self.meaning_label.text() if not self.meaning_label.isHidden() else "",
+            self.plural_label.text() if not self.plural_label.isHidden() else "",
+            self.verb_forms_label.text() if not self.verb_forms_label.isHidden() else "",
+            self.note_label.text() if not self.note_label.isHidden() else "",
+        ]
+        longest = max((len(t) for t in texts), default=0)
+        if longest > 70:
+            target_w = 480
+        elif longest > 40:
+            target_w = 430
+        else:
+            target_w = 360
+
+        self.setFixedWidth(target_w)
+        layout = self.layout()
+        if layout is not None:
+            layout.activate()
+            hfw = layout.totalHeightForWidth(target_w)
+            target_h = hfw if hfw > 0 else self.sizeHint().height()
+        else:
+            target_h = self.sizeHint().height()
+        self.resize(target_w, max(target_h, self.minimumSizeHint().height()))
+
+    def show_loading(
+        self,
+        word: str,
+        german_sentence: str = "",
+        cold_local_hint: bool = False,
+    ) -> None:
         """Display loading state while the background LLM worker runs."""
         self._current_result = None
         self.lemma_label.setText(word)
         self.lemma_label.setStyleSheet("font-size: 20px; font-weight: 700; color: #e6edf3;")
         self.pos_badge.setVisible(False)
         self.cache_badge.setVisible(False)
+        self.badge_row.setVisible(False)
+        self.refresh_btn.setVisible(False)
         self.meaning_label.setVisible(False)
+        self.plural_label.setVisible(False)
+        self.verb_forms_label.setVisible(False)
         self.compound_label.setVisible(False)
         self.note_label.setVisible(False)
         self.error_label.setVisible(False)
         self.settings_btn.setVisible(False)
         self.status_row.setVisible(False)
+        self.anki_btn.setVisible(False)
 
-        self.status_message.setText("Looking up word in context...")
+        msg = "Looking up word in context..."
+        if cold_local_hint:
+            msg += "\n(First local load from disk may take a moment)"
+        self.status_message.setText(msg)
         self.status_message.setVisible(True)
         if german_sentence.strip():
             self.context_label.setText(f'“{german_sentence.strip()}”')
@@ -289,7 +383,7 @@ class LookupPopup(QFrame):
         else:
             self.context_label.setVisible(False)
 
-        self.adjustSize()
+        self._refit_size()
 
     def show_result(self, result: LookupResult, current_status: str | None = None) -> None:
         """Populate popup with a resolved LookupResult."""
@@ -302,12 +396,16 @@ class LookupPopup(QFrame):
             pos_text = result.part_of_speech
             if result.gender:
                 pos_text = f"{pos_text} · {result.gender}"
+            if result.verb_type:
+                pos_text = f"{pos_text} · {result.verb_type}"
             self.pos_badge.setText(pos_text)
             self.pos_badge.setVisible(True)
         else:
             self.pos_badge.setVisible(False)
 
         self.cache_badge.setVisible(bool(result.from_cache))
+        self.badge_row.setVisible(not self.pos_badge.isHidden() or not self.cache_badge.isHidden())
+        self.refresh_btn.setVisible(True)
         self.status_message.setVisible(False)
         self.error_label.setVisible(False)
         self.settings_btn.setVisible(False)
@@ -315,6 +413,18 @@ class LookupPopup(QFrame):
 
         self.meaning_label.setText(result.contextual_meaning or "(No meaning returned)")
         self.meaning_label.setVisible(True)
+
+        if result.plural:
+            self.plural_label.setText(f"Plural: {result.plural}")
+            self.plural_label.setVisible(True)
+        else:
+            self.plural_label.setVisible(False)
+
+        if result.irregular_forms:
+            self.verb_forms_label.setText(f"Forms: {result.irregular_forms}")
+            self.verb_forms_label.setVisible(True)
+        else:
+            self.verb_forms_label.setVisible(False)
 
         if result.compound_breakdown:
             self.compound_label.setText(f"Breakdown: {result.compound_breakdown}")
@@ -330,7 +440,9 @@ class LookupPopup(QFrame):
 
         self._set_checked_status(current_status)
         self.status_row.setVisible(True)
-        self.adjustSize()
+        self.set_anki_busy(False, "Export to Anki")
+        self.anki_btn.setVisible(True)
+        self._refit_size()
 
     def show_error(self, word: str, message: str) -> None:
         """Show a friendly non-blocking error with a shortcut to Settings."""
@@ -339,22 +451,27 @@ class LookupPopup(QFrame):
         self.lemma_label.setStyleSheet("font-size: 20px; font-weight: 700; color: #e6edf3;")
         self.pos_badge.setVisible(False)
         self.cache_badge.setVisible(False)
+        self.badge_row.setVisible(False)
+        self.refresh_btn.setVisible(True)
         self.status_message.setVisible(False)
         self.meaning_label.setVisible(False)
+        self.plural_label.setVisible(False)
+        self.verb_forms_label.setVisible(False)
         self.compound_label.setVisible(False)
         self.note_label.setVisible(False)
         self.context_label.setVisible(False)
         self.status_row.setVisible(False)
+        self.anki_btn.setVisible(False)
 
         self.error_label.setText(message)
         self.error_label.setVisible(True)
         self.settings_btn.setVisible(True)
-        self.adjustSize()
+        self._refit_size()
 
     def position_near(self, anchor_global_pos: QPoint, bounds: QRect) -> None:
         """Place the popup centered above anchor_global_pos and clamped within bounds."""
-        self.adjustSize()
-        size = self.sizeHint()
+        self._refit_size()
+        size = self.size()
         x = anchor_global_pos.x() - size.width() // 2
         y = anchor_global_pos.y() - size.height() - 12
 
@@ -363,3 +480,7 @@ class LookupPopup(QFrame):
         if y < bounds.top() + margin:
             y = min(bounds.bottom() - size.height() - margin, anchor_global_pos.y() + 18)
         self.move(x, y)
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self.closed.emit()

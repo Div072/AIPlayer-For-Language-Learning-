@@ -15,8 +15,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.config import WHISPER_MODELS_DIR
+from app.services.anki_service import (
+    DEFAULT_ANKI_BACK_FIELD,
+    DEFAULT_ANKI_DECK,
+    DEFAULT_ANKI_FRONT_FIELD,
+    DEFAULT_ANKI_NOTE_TYPE,
+    DEFAULT_ANKI_URL,
+)
 from app.services.db_service import DBService
 from app.services.llm_service import DEFAULT_BASE_URLS, DEFAULT_MODELS, DEFAULT_PROVIDER
+from app.services.whisper_service import DEFAULT_WHISPER_MODEL, WHISPER_MODELS
 
 _PROVIDER_OPTIONS = (
     ("ollama", "Ollama (Local)"),
@@ -86,6 +95,46 @@ class SettingsDialog(QDialog):
         )
         layout.addWidget(self.gender_highlight_cb)
 
+        self.auto_resume_cb = QCheckBox(
+            "Resume playback automatically when closing lookup popup",
+            self,
+        )
+        layout.addWidget(self.auto_resume_cb)
+
+        # AnkiConnect settings
+        anki_form = QFormLayout()
+        anki_form.setSpacing(6)
+        self.anki_url_edit = QLineEdit(self)
+        self.anki_url_edit.setPlaceholderText(DEFAULT_ANKI_URL)
+        anki_form.addRow("AnkiConnect URL:", self.anki_url_edit)
+
+        self.anki_deck_edit = QLineEdit(self)
+        self.anki_deck_edit.setPlaceholderText(DEFAULT_ANKI_DECK)
+        anki_form.addRow("Anki Deck:", self.anki_deck_edit)
+
+        self.anki_note_type_edit = QLineEdit(self)
+        self.anki_note_type_edit.setPlaceholderText(DEFAULT_ANKI_NOTE_TYPE)
+        anki_form.addRow("Anki Note Type:", self.anki_note_type_edit)
+
+        self.anki_front_edit = QLineEdit(self)
+        self.anki_front_edit.setPlaceholderText(DEFAULT_ANKI_FRONT_FIELD)
+        anki_form.addRow("Front Field:", self.anki_front_edit)
+
+        self.anki_back_edit = QLineEdit(self)
+        self.anki_back_edit.setPlaceholderText(DEFAULT_ANKI_BACK_FIELD)
+        anki_form.addRow("Back Field:", self.anki_back_edit)
+
+        self.whisper_model_combo = QComboBox(self)
+        for model_name in WHISPER_MODELS:
+            self.whisper_model_combo.addItem(model_name, model_name)
+        anki_form.addRow("Whisper Model:", self.whisper_model_combo)
+        layout.addLayout(anki_form)
+
+        whisper_hint = QLabel(f"Whisper models are stored locally in: {WHISPER_MODELS_DIR}")
+        whisper_hint.setStyleSheet("color: #8b949e; font-size: 11px;")
+        whisper_hint.setWordWrap(True)
+        layout.addWidget(whisper_hint)
+
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel,
             self,
@@ -115,6 +164,24 @@ class SettingsDialog(QDialog):
 
         gender_flag = (self.db_service.get_setting("gender_highlight_enabled", "0") or "0") == "1"
         self.gender_highlight_cb.setChecked(gender_flag)
+
+        resume_flag = (self.db_service.get_setting("auto_resume_on_lookup_close", "0") or "0") == "1"
+        self.auto_resume_cb.setChecked(resume_flag)
+
+        self.anki_url_edit.setText(self.db_service.get_setting("anki_url", DEFAULT_ANKI_URL) or DEFAULT_ANKI_URL)
+        self.anki_deck_edit.setText(self.db_service.get_setting("anki_deck", DEFAULT_ANKI_DECK) or DEFAULT_ANKI_DECK)
+        self.anki_note_type_edit.setText(
+            self.db_service.get_setting("anki_note_type", DEFAULT_ANKI_NOTE_TYPE) or DEFAULT_ANKI_NOTE_TYPE
+        )
+        self.anki_front_edit.setText(
+            self.db_service.get_setting("anki_front_field", DEFAULT_ANKI_FRONT_FIELD) or DEFAULT_ANKI_FRONT_FIELD
+        )
+        self.anki_back_edit.setText(
+            self.db_service.get_setting("anki_back_field", DEFAULT_ANKI_BACK_FIELD) or DEFAULT_ANKI_BACK_FIELD
+        )
+        w_model = self.db_service.get_setting("whisper_model", DEFAULT_WHISPER_MODEL) or DEFAULT_WHISPER_MODEL
+        w_idx = self.whisper_model_combo.findData(w_model)
+        self.whisper_model_combo.setCurrentIndex(max(0, w_idx))
 
     def _update_provider_placeholders(self, provider: str) -> None:
         self.model_edit.setPlaceholderText(DEFAULT_MODELS.get(provider, ""))
@@ -148,5 +215,18 @@ class SettingsDialog(QDialog):
         self.db_service.set_setting(
             "gender_highlight_enabled",
             "1" if self.gender_highlight_cb.isChecked() else "0",
+        )
+        self.db_service.set_setting(
+            "auto_resume_on_lookup_close",
+            "1" if self.auto_resume_cb.isChecked() else "0",
+        )
+        self.db_service.set_setting("anki_url", self.anki_url_edit.text().strip() or DEFAULT_ANKI_URL)
+        self.db_service.set_setting("anki_deck", self.anki_deck_edit.text().strip() or DEFAULT_ANKI_DECK)
+        self.db_service.set_setting("anki_note_type", self.anki_note_type_edit.text().strip() or DEFAULT_ANKI_NOTE_TYPE)
+        self.db_service.set_setting("anki_front_field", self.anki_front_edit.text().strip() or DEFAULT_ANKI_FRONT_FIELD)
+        self.db_service.set_setting("anki_back_field", self.anki_back_edit.text().strip() or DEFAULT_ANKI_BACK_FIELD)
+        self.db_service.set_setting(
+            "whisper_model",
+            str(self.whisper_model_combo.currentData() or DEFAULT_WHISPER_MODEL),
         )
         self.accept()

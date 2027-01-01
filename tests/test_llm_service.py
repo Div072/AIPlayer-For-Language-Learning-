@@ -181,3 +181,164 @@ def test_ollama_404_gives_pull_hint() -> None:
     cfg = LLMConfig()
     with pytest.raises(RuntimeError, match="ollama pull qwen2.5:3b"):
         query_llm(cfg, "Haus", "Das Haus.", client=client)
+
+
+def test_noun_article_and_gender_consistency() -> None:
+    prepended = parse_llm_json(
+        json.dumps(
+            {
+                "lemma": "Kostüm",
+                "part_of_speech": "noun",
+                "gender": "neuter",
+                "contextual_meaning": "costume",
+                "grammar_note": "",
+            }
+        ),
+        word="Kostüm",
+    )
+    assert prepended.lemma == "das Kostüm"
+    assert prepended.gender == "neuter"
+
+    inferred = parse_llm_json(
+        json.dumps(
+            {
+                "lemma": "die Katze",
+                "part_of_speech": "noun",
+                "gender": None,
+                "contextual_meaning": "cat",
+                "grammar_note": "",
+            }
+        ),
+        word="Katze",
+    )
+    assert inferred.lemma == "die Katze"
+    assert inferred.gender == "feminine"
+
+    synced = parse_llm_json(
+        json.dumps(
+            {
+                "lemma": "der Tisch",
+                "part_of_speech": "noun",
+                "gender": "neuter",  # contradicts explicit 'der'
+                "plural": "die Tische",
+                "contextual_meaning": "table",
+                "grammar_note": "",
+            }
+        ),
+        word="Tisch",
+    )
+    assert synced.lemma == "der Tisch"
+    assert synced.gender == "masculine"
+    assert synced.plural == "die Tische"
+
+
+def test_verb_regular_and_irregular_forms_parsing() -> None:
+    irregular = parse_llm_json(
+        json.dumps(
+            {
+                "lemma": "tragen",
+                "part_of_speech": "verb",
+                "gender": None,
+                "verb_type": "strong (irregular)",
+                "irregular_forms": "trägt · trug · hat getragen",
+                "contextual_meaning": "to wear",
+                "grammar_note": "",
+            }
+        ),
+        word="trage",
+    )
+    assert irregular.verb_type == "irregular"
+    assert irregular.irregular_forms == "trägt · trug · hat getragen"
+
+    regular = parse_llm_json(
+        json.dumps(
+            {
+                "lemma": "versuchen",
+                "part_of_speech": "verb",
+                "gender": None,
+                "verb_type": "regular",
+                "irregular_forms": "should be ignored",
+                "contextual_meaning": "to try",
+                "grammar_note": "",
+            }
+        ),
+        word="versucht",
+    )
+    assert regular.verb_type == "regular"
+    assert regular.irregular_forms is None
+
+
+def test_warmup_ollama_sends_generate_and_handles_errors() -> None:
+    from app.services.llm_service import warmup_ollama
+
+    captured: list[dict] = []
+
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url).endswith("/api/generate")
+        captured.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"done": True})
+
+    ok_client = httpx.Client(transport=httpx.MockTransport(ok_handler))
+    assert warmup_ollama(LLMConfig(), client=ok_client) is True
+    assert captured == [
+        {
+            "model": "qwen2.5:3b",
+            "prompt": "",
+            "keep_alive": "15m",
+            "stream": False,
+        }
+    ]
+
+    # Non-ollama provider skips HTTP completely
+    non_ollama_called = [False]
+
+    def fail_if_called(_request: httpx.Request) -> httpx.Response:
+        non_ollama_called[0] = True
+        return httpx.Response(500)
+
+    gemini_client = httpx.Client(transport=httpx.MockTransport(fail_if_called))
+    assert warmup_ollama(LLMConfig(provider="gemini", api_key="k"), client=gemini_client) is False
+    assert non_ollama_called[0] is False
+
+    # ConnectError degrades gracefully (returns False, no exception)
+    def offline_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    offline_client = httpx.Client(transport=httpx.MockTransport(offline_handler))
+    assert warmup_ollama(LLMConfig(), client=offline_client) is False
+
+
+def test_ollama_timeout_allows_slow_hdd_cold_load() -> None:
+    from app.services.llm_service import OLLAMA_HTTP_TIMEOUT
+
+    assert OLLAMA_HTTP_TIMEOUT.connect == 10.0
+    assert OLLAMA_HTTP_TIMEOUT.read == 300.0
+
+
+def test_multi_word_phrase_prompt_and_guard() -> None:
+    system, user = build_lookup_prompt(
+        "auf jeden Fall",
+        "Das gilt auf jeden Fall!",
+        "That applies definitely!",
+    )
+    assert "ENTIRE German phrase" in system
+    assert "ENTIRE German phrase" in user
+
+    # If a small model collapses the lemma to only the first word, keep the full phrase.
+    parsed = parse_llm_json(
+        json.dumps(
+            {
+                "lemma": "auf",
+                "part_of_speech": "preposition",
+                "gender": None,
+                "contextual_meaning": "definitely / in any case",
+                "grammar_note": "Fixed accusative phrase.",
+            }
+        ),
+        word="auf jeden Fall",
+    )
+    assert parsed.lemma == "auf jeden Fall"
+    assert parsed.part_of_speech == "phrase"
+    assert parsed.contextual_meaning == "definitely / in any case"
+    assert parsed.verb_type is None
+    assert parsed.irregular_forms is None

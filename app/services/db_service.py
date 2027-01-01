@@ -15,6 +15,7 @@ from app.models.subtitle import LookupResult, VALID_VOCAB_STATUSES, VocabEntry
 
 _UNSET: Any = object()
 _ARTICLE_PREFIX_RE = re.compile(r"^(?:der|die|das)\s+", flags=re.IGNORECASE)
+LOOKUP_CACHE_VERSION = 5
 
 
 SCHEMA_SQL = """
@@ -183,12 +184,16 @@ class DBService:
             data = json.loads(row["response_json"])
         except (TypeError, json.JSONDecodeError):
             return None
+        if not isinstance(data, dict) or data.get("_cache_version") != LOOKUP_CACHE_VERSION:
+            return None
         return LookupResult.from_dict(data, word=word.strip(), from_cache=True)
 
     def save_cached_lookup(self, word: str, sentence: str, result: LookupResult) -> None:
         key_word = word.strip().lower()
         sent_hash = hash_sentence(sentence)
-        payload = json.dumps(result.to_dict(), ensure_ascii=False)
+        stored = result.to_dict()
+        stored["_cache_version"] = LOOKUP_CACHE_VERSION
+        payload = json.dumps(stored, ensure_ascii=False)
         self._conn.execute(
             """
             INSERT INTO lookup_cache (word, sentence_hash, response_json)
@@ -198,6 +203,15 @@ class DBService:
                 created_at = CURRENT_TIMESTAMP
             """,
             (key_word, sent_hash, payload),
+        )
+        self._conn.commit()
+
+    def delete_cached_lookup(self, word: str, sentence: str) -> None:
+        key_word = word.strip().lower()
+        sent_hash = hash_sentence(sentence)
+        self._conn.execute(
+            "DELETE FROM lookup_cache WHERE word = ? AND sentence_hash = ?",
+            (key_word, sent_hash),
         )
         self._conn.commit()
 
