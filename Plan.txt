@@ -1,0 +1,220 @@
+# Project Plan & Technical Specification: Local German-Learning Media Player (Python)
+
+A cross-platform desktop media player built in Python for learning German through local movies and TV shows. The core architectural principle is **decoupled playback**: `libmpv` handles universal video/audio decoding (`.mkv`, `.mp4`, `.avi`), while a custom **PySide6 (Qt6)** UI layer renders interactive, clickable dual subtitles on top.
+
+---
+
+## 1. Tech Stack
+
+* **Language:** Python 3.11+
+* **Desktop UI Framework:** PySide6 (Qt6)
+* **Media Engine:** `python-mpv` (wrapper around `libmpv`)
+* **Local Database:** `sqlite3` (Python standard library)
+* **Media Processing:** `ffmpeg` & `ffprobe` (invoked via `subprocess` for audio clipping, frame capture, and subtitle extraction)
+* **AI / NLP Integrations:**
+* **Context Lookup:** `httpx` or `google-genai` / `openai` SDK (configurable for Gemini, OpenAI, or local Ollama)
+* **Speech-to-Text (ASR):** `faster-whisper` (for NVIDIA GPU / CPU) or `whisper.cpp` CLI
+
+
+* **Flashcard Export:** `httpx` / `requests` to AnkiConnect HTTP API (`[http://127.0.0.1:8765](http://127.0.0.1:8765)`)
+* **Subtitle Parsing:** Custom parser or `pysrt` / `webvtt-py`
+
+---
+
+## 2. Functional Requirements
+
+### A. Video Playback & Controls
+
+* **File Support:** Open local video files (`.mp4`, `.mkv`, `.webm`, `.avi`) via file dialog or drag-and-drop onto the window.
+* **Standard Controls:** Play/pause (`Space`), timeline scrubber, volume/mute, fullscreen toggle (`F`), and audio track selector (for dual-audio `.mkv` files).
+* **Playback Speed Presets:** Quick hotkeys and UI buttons for `0.75x`, `0.85x`, `1.0x`, and `1.25x` with pitch correction (`audio-pitch-correction=yes`).
+* **Resume Playback:** Automatically save and restore the last playback timestamp per video file in SQLite.
+
+### B. Interactive Dual Subtitles
+
+* **Subtitle Loading:** Load external `.srt` / `.vtt` files (Primary: German, Secondary: English) or extract embedded subtitle tracks from `.mkv` files via `ffmpeg`.
+* **Sync Engine:** Observe `mpv`'s `time-pos` property and update the active German and English lines in the Qt overlay.
+* **Timing Offset:** Hotkeys to shift subtitle sync by `±100ms` if a subtitle file is slightly out of sync.
+* **Blur Mode:** Toggleable blur effect (`QGraphicsBlurEffect` or masked styling) on the English translation line; hovering over the line temporarily reveals it.
+* **Clickable Tokens:** Render German subtitle words as individual clickable widgets/spans while preserving punctuation.
+
+### C. Subtitle-Based Navigation
+
+* **Previous Line (`A` or `Left`):** Seek to the exact `start_time` of the previous German subtitle cue.
+* **Repeat Current Line (`S`):** Seek to the `start_time` of the currently active subtitle cue.
+* **Next Line (`D` or `Right`):** Seek to the `start_time` of the next subtitle cue.
+* **Auto-Pause Mode (`P`):** Automatically pause playback at the `end_time` of every German subtitle cue; pressing `Space` resumes to the next line.
+* **Line Loop Mode (`L`):** Continuously loop between `start_time` and `end_time` of the current cue until toggled off.
+
+### D. Context-Aware AI Lookup
+
+* **Trigger:** Clicking any German word in the subtitle overlay pauses playback and opens a floating popup card (`QFrame` / `QDialog`).
+* **Request Payload:** Send the clicked word, the full German sentence, and (if available) the English subtitle line to the configured LLM in a background `QThread`.
+* **Structured Output:** Request strict JSON containing:
+* `lemma` (dictionary/base form, including article for nouns, e.g., *der Tisch*)
+* `part_of_speech` (noun, verb, separable verb, modal particle, etc.)
+* `gender` (`masculine` | `feminine` | `neuter` | `null`)
+* `contextual_meaning` (English translation in this specific sentence)
+* `grammar_note` (brief explanation of idioms, separable prefixes, or modal particles like *doch*, *mal*, *eben*)
+* `compound_breakdown` (if applicable, e.g., `Kranken + Versicherung`)
+
+
+* **Caching:** Cache lookup results in SQLite keyed by `(word, sentence_hash)` to avoid redundant API calls.
+
+### E. Vocabulary & Familiarity Tracking
+
+* **Status Levels:** Mark any looked-up word as `new`, `learning`, or `known` directly from the lookup popup.
+* **Visual Highlighting:** Style words in the live subtitle overlay based on their saved status (e.g., subtle underline for `learning`, plain text for `known`, accent color for `new`).
+* **German Noun Gender Highlighting (Optional Toggle):** Color-code known/cached German nouns by gender (`der` = blue, `die` = red, `das` = green).
+
+### F. One-Click Anki Flashcard Export
+
+* **Media Capture:** Clicking "Export to Anki" triggers `ffmpeg` in a background worker to:
+1. Clip audio from `sub.start_time - 0.2s` to `sub.end_time + 0.2s` as `.mp3`.
+2. Capture a `.jpg` screenshot at the midpoint of the subtitle cue.
+
+
+* **AnkiConnect Integration:** Send an `addNote` POST request to `[http://127.0.0.1:8765](http://127.0.0.1:8765)` with the target word, German sentence, English translation, AI grammar note, base64 audio clip, and base64 screenshot.
+* **Fallback:** If Anki is not running, show a non-blocking status notification instead of crashing.
+
+### G. Local AI Subtitle Generation (ASR)
+
+* **Trigger:** "Generate German Subtitles" action for videos lacking accurate German subtitles.
+* **Pipeline:** Extract the audio track to 16kHz mono `.wav` via `ffmpeg` -> run `faster-whisper` (with `language="de"`) in a background `QThread` -> write `.srt` alongside the video file -> auto-load into the player.
+* **Progress UI:** Display a non-blocking progress bar with cancellation support.
+
+---
+
+## 3. System Architecture & Directory Structure
+
+Keep UI code strictly separated from playback, database, and background services. All blocking operations (LLM calls, `ffmpeg`, Whisper, AnkiConnect) must run in `QThread` / `QThreadPool` workers and communicate back to the UI via Qt Signals.
+
+```text
+german_player/
+├── main.py                     # Application entry point & QApplication setup
+├── requirements.txt            # PySide6, python-mpv, httpx, faster-whisper, etc.
+├── app/
+│   ├── config.py               # App paths, default settings, constants
+│   ├── models/
+│   │   ├── subtitle.py         # Dataclasses: SubtitleCue, Token, LookupResult
+│   │   └── state.py            # Reactive playback & learning state (QObject signals)
+│   ├── services/
+│   │   ├── mpv_service.py      # libmpv initialization, playback controls, time-pos observer
+│   │   ├── subtitle_service.py # .srt/.vtt parsing, binary search cue lookup, tokenizer
+│   │   ├── db_service.py       # SQLite connection, schema init, CRUD operations
+│   │   ├── ffmpeg_service.py   # Audio clipping, screenshots, MKV track extraction
+│   │   ├── llm_service.py      # Prompting & JSON parsing for word lookups
+│   │   ├── anki_service.py     # AnkiConnect HTTP client
+│   │   └── whisper_service.py  # Local ASR pipeline with progress signals
+│   └── ui/
+│       ├── main_window.py      # Main window, menu bar, keyboard shortcuts, drag-and-drop
+│       ├── video_widget.py     # QOpenGLWidget (MpvRenderContext) for video + overlay support
+│       ├── subtitle_overlay.py # Interactive dual subtitles, blur toggle, clickable words
+│       ├── lookup_popup.py     # Floating AI definition card, familiarity & Anki buttons
+│       ├── control_bar.py      # Timeline scrubber, speed presets, auto-pause/loop toggles
+│       ├── settings_dialog.py  # API keys, Anki deck mapping, Whisper model selection
+│       └── vocab_drawer.py     # Browse/search/edit saved vocabulary
+└── tests/
+    ├── test_subtitle_service.py
+    └── test_db_service.py
+
+```
+
+---
+
+## 4. Database Schema (SQLite)
+
+```sql
+CREATE TABLE IF NOT EXISTS media_files (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  file_path TEXT UNIQUE NOT NULL,
+  last_position REAL DEFAULT 0.0,
+  primary_sub_path TEXT,
+  secondary_sub_path TEXT,
+  sub_offset_ms INTEGER DEFAULT 0,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS vocabulary (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  lemma TEXT UNIQUE NOT NULL,
+  part_of_speech TEXT,
+  gender TEXT, -- 'masculine', 'feminine', 'neuter', or NULL
+  status TEXT NOT NULL DEFAULT 'new', -- 'new', 'learning', 'known'
+  times_seen INTEGER DEFAULT 1,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS lookup_cache (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  word TEXT NOT NULL,
+  sentence_hash TEXT NOT NULL,
+  response_json TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(word, sentence_hash)
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+```
+
+---
+
+## 5. Phased Implementation Roadmap
+
+### Milestone 1: Core Player Shell
+
+* **Tasks:**
+1. Set up Python virtual environment and install `PySide6` and `python-mpv`.
+2. Implement `video_widget.py` using `QOpenGLWidget` + `mpv.MpvRenderContext` (so Qt widgets can cleanly overlay the video without native window Z-order clipping).
+3. Build `main_window.py` and `control_bar.py` with open file dialog, drag-and-drop, play/pause, seek slider, volume, and speed presets.
+4. Implement `db_service.py` to save and restore `last_position` per video file.
+
+
+* **Acceptance Criteria:** User can open a local `.mkv` or `.mp4`, control playback and speed via UI and hotkeys, close the app, and resume from the exact timestamp.
+
+### Milestone 2: Interactive Dual Subtitles & Navigation
+
+* **Tasks:**
+1. Build `subtitle_service.py` supporting `.srt` and `.vtt` parsing with binary search cue lookup (`bisect`) and German word tokenization.
+2. Build `subtitle_overlay.py` synced to `mpv`'s `time-pos` with German (top, clickable word labels) and English (bottom, blurred by default, unblurred on hover).
+3. Implement subtitle navigation hotkeys (`A`/`S`/`D` for prev/repeat/next), subtitle offset (`±100ms`), Auto-Pause mode (`P`), and Line Loop mode (`L`).
+4. Add `ffmpeg_service.py` method to list and extract embedded subtitle tracks from `.mkv` files.
+
+
+* **Acceptance Criteria:** Dual subtitles render smoothly over the video; auto-pause stops accurately at cue end; blur toggle and line-jumping hotkeys work reliably.
+
+### Milestone 3: AI Context Lookup & Vocabulary Tracking
+
+* **Tasks:**
+1. Implement `llm_service.py` with configurable provider (Gemini / OpenAI / Ollama) returning structured JSON, backed by `lookup_cache` in SQLite.
+2. Build `lookup_popup.py` displaying contextual meaning, lemma, gender, grammar note, and compound breakdown; run requests on a background `QThread`.
+3. Connect familiarity buttons (`New`, `Learning`, `Known`) to the `vocabulary` table and reflect status/gender colors live in `subtitle_overlay.py`.
+4. Add `settings_dialog.py` for API key/endpoint configuration.
+
+
+* **Acceptance Criteria:** Clicking a word pauses playback, displays the contextual AI breakdown without freezing the UI (instant on cache hit), and updates word highlighting across subtitles.
+
+### Milestone 4: Anki Export & Local Whisper ASR
+
+* **Tasks:**
+1. Add audio clipping (`.mp3`) and frame capture (`.jpg`) methods to `ffmpeg_service.py`.
+2. Implement `anki_service.py` to push notes + media to AnkiConnect (`addNote`) with deck/note-type settings in `settings_dialog.py`.
+3. Implement `whisper_service.py` using `faster-whisper` in a background `QThread` with progress signals, saving and auto-loading the generated `.srt`.
+
+
+* **Acceptance Criteria:** One click exports a complete multimedia flashcard to Anki; a video without subtitles can generate and load a German `.srt` locally without freezing the app.
+
+---
+
+## 6. Agent Execution Guidelines (For Antigravity)
+
+* **Build & Verify Incrementally:** Complete and verify all Acceptance Criteria for Milestone 1 before starting Milestone 2. Do not stub out all four milestones at once.
+* **Overlay Rendering (Critical for Qt + mpv):** Do **not** embed `mpv` with `wid=int(widget.winId())` if placing interactive Qt subtitle widgets directly on top—native child windows clip Qt overlays on Windows/Linux. Use `QOpenGLWidget` with `mpv.MpvRenderContext` (OpenGL render API) so `subtitle_overlay.py` renders smoothly as a standard Qt child widget.
+* **Non-Blocking UI:** Never run `httpx`, `ffmpeg`, or `faster-whisper` on the main Qt GUI thread. Always use `QThread` or `QRunnable` (`QThreadPool`) with Qt Signals.
+* **Locale Requirement for `libmpv`:** Call `locale.setlocale(locale.LC_NUMERIC, 'C')` before initializing `mpv.MPV()` to prevent `libmpv` crashes on systems with non-English locales (such as German `de_DE`).
+* **Graceful Degradation:** If `AnkiConnect` is unreachable, `ffmpeg` is missing, or no LLM API key is configured, the core media player and subtitle navigation must continue to work cleanly.
