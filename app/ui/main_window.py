@@ -6,7 +6,7 @@ import os
 import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QDragEnterEvent, QDropEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -28,7 +28,7 @@ from app.config import (
     VOLUME_STEP,
 )
 from app.models.state import PlayerState
-from app.models.subtitle import EmbeddedSubtitleTrack
+from app.models.subtitle import EmbeddedSubtitleTrack, LookupResult
 from app.services.db_service import DBService
 from app.services.ffmpeg_service import (
     SubTrackExtractWorker,
@@ -36,6 +36,7 @@ from app.services.ffmpeg_service import (
     is_ffmpeg_available,
     is_ffprobe_available,
 )
+from app.services.llm_service import LookupWorker, load_llm_config
 from app.services.mpv_service import MpvService
 from app.services.subtitle_service import (
     SubtitleTrack,
@@ -43,6 +44,8 @@ from app.services.subtitle_service import (
     load_subtitles,
 )
 from app.ui.control_bar import ControlBar
+from app.ui.lookup_popup import LookupPopup
+from app.ui.settings_dialog import SettingsDialog
 from app.ui.subtitle_overlay import SubtitleOverlay
 from app.ui.video_widget import VideoWidget
 
@@ -164,6 +167,7 @@ class MainWindow(QMainWindow):
         self._blur_action: QAction | None = None
         self._auto_pause_action: QAction | None = None
         self._line_loop_action: QAction | None = None
+        self._gender_highlight_action: QAction | None = None
 
         self._primary_track: SubtitleTrack = SubtitleTrack()
         self._secondary_track: SubtitleTrack = SubtitleTrack()
@@ -174,12 +178,24 @@ class MainWindow(QMainWindow):
 
         self._list_worker: SubTrackListWorker | None = None
         self._extract_workers: list[SubTrackExtractWorker] = []
+        self._lookup_worker: LookupWorker | None = None
+        self._lookup_request_id: int = 0
+        self._pending_lookup_context: tuple[str, str] | None = None
         self._closed = False
+
+        self.lookup_popup = LookupPopup(self)
 
         self._build_ui()
         self._build_menus()
         self._build_shortcuts()
         self._connect_signals()
+
+        gender_enabled = (self.db_service.get_setting("gender_highlight_enabled", "0") or "0") == "1"
+        self.state.set_gender_highlight_enabled(gender_enabled)
+        self.subtitle_overlay.set_gender_highlight_enabled(gender_enabled)
+        if self._gender_highlight_action is not None:
+            self._gender_highlight_action.setChecked(gender_enabled)
+        self._refresh_vocabulary_highlighting()
 
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setInterval(AUTOSAVE_INTERVAL_MS)
@@ -214,6 +230,13 @@ class MainWindow(QMainWindow):
         open_action.setShortcut(QKeySequence("Ctrl+O"))
         open_action.triggered.connect(self._prompt_open_file)
         file_menu.addAction(open_action)
+
+        file_menu.addSeparator()
+
+        settings_action = QAction("&Settings...", self)
+        settings_action.setShortcut(QKeySequence("Ctrl+,"))
+        settings_action.triggered.connect(self.open_settings_dialog)
+        file_menu.addAction(settings_action)
 
         file_menu.addSeparator()
 
@@ -271,6 +294,13 @@ class MainWindow(QMainWindow):
         self._line_loop_action.setChecked(self.state.line_loop_enabled)
         self._line_loop_action.triggered.connect(lambda checked: self.state.set_line_loop_enabled(bool(checked)))
         sub_menu.addAction(self._line_loop_action)
+
+        self._gender_highlight_action = QAction("Noun &Gender Colors", self, checkable=True)
+        self._gender_highlight_action.setChecked(self.state.gender_highlight_enabled)
+        self._gender_highlight_action.triggered.connect(
+            lambda checked: self._toggle_gender_highlight(bool(checked))
+        )
+        sub_menu.addAction(self._gender_highlight_action)
 
         sub_menu.addSeparator()
 
@@ -336,6 +366,8 @@ class MainWindow(QMainWindow):
         self.control_bar.line_loop_toggled.connect(self.state.set_line_loop_enabled)
 
         self.subtitle_overlay.word_clicked.connect(self._on_subtitle_word_clicked)
+        self.lookup_popup.status_selected.connect(self._on_vocab_status_selected)
+        self.lookup_popup.open_settings_requested.connect(self.open_settings_dialog)
 
         # State -> UI / sync engine
         self.state.file_loaded.connect(self._on_file_loaded)
@@ -350,6 +382,8 @@ class MainWindow(QMainWindow):
         self.state.auto_pause_changed.connect(self._on_auto_pause_changed)
         self.state.line_loop_changed.connect(self._on_line_loop_changed)
         self.state.sub_offset_changed.connect(self._on_sub_offset_changed)
+        self.state.gender_highlight_changed.connect(self._on_gender_highlight_changed)
+        self.state.vocabulary_changed.connect(self._refresh_vocabulary_highlighting)
 
     def _prompt_open_file(self) -> None:
         patterns = " ".join(f"*{ext}" for ext in SUPPORTED_VIDEO_EXTENSIONS)
@@ -676,9 +710,86 @@ class MainWindow(QMainWindow):
     def _on_sub_offset_changed(self, offset_ms: int) -> None:
         self.control_bar.set_sub_offset_ms(offset_ms)
 
-    def _on_subtitle_word_clicked(self, word: str, _german: str, _english: str) -> None:
+    def _on_subtitle_word_clicked(self, word: str, german: str, english: str) -> None:
         self.mpv_service.pause()
-        self.control_bar.show_status(f'Selected word: "{word}"', timeout_ms=3000)
+        self._lookup_request_id += 1
+        req_id = self._lookup_request_id
+        self._pending_lookup_context = (word, german)
+
+        anchor_widget = self.subtitle_overlay.container
+        anchor_pos = anchor_widget.mapToGlobal(QPoint(anchor_widget.width() // 2, 0))
+        bounds = self.geometry()
+
+        cached = self.db_service.get_cached_lookup(word, german)
+        if cached is not None:
+            vocab = self.db_service.get_vocab_by_lemma(cached.lemma)
+            self.lookup_popup.show_result(cached, vocab.status if vocab is not None else None)
+            self.lookup_popup.position_near(anchor_pos, bounds)
+            self.lookup_popup.show()
+            return
+
+        self.lookup_popup.show_loading(word, german)
+        self.lookup_popup.position_near(anchor_pos, bounds)
+        self.lookup_popup.show()
+
+        config = load_llm_config(self.db_service)
+        worker = LookupWorker(req_id, config, word, german, english, self)
+        worker.result_ready.connect(self._on_lookup_result_ready)
+        worker.error_occurred.connect(self._on_lookup_error)
+        self._lookup_worker = worker
+        worker.start()
+
+    def _on_lookup_result_ready(self, request_id: int, result: LookupResult) -> None:
+        if request_id != self._lookup_request_id or self._closed:
+            return
+        if self._pending_lookup_context is not None:
+            word, german = self._pending_lookup_context
+            self.db_service.save_cached_lookup(word, german, result)
+        vocab = self.db_service.get_vocab_by_lemma(result.lemma)
+        self.lookup_popup.show_result(result, vocab.status if vocab is not None else None)
+        anchor_widget = self.subtitle_overlay.container
+        anchor_pos = anchor_widget.mapToGlobal(QPoint(anchor_widget.width() // 2, 0))
+        self.lookup_popup.position_near(anchor_pos, self.geometry())
+        self._refresh_vocabulary_highlighting()
+
+    def _on_lookup_error(self, request_id: int, error_message: str) -> None:
+        if request_id != self._lookup_request_id or self._closed:
+            return
+        word = self._pending_lookup_context[0] if self._pending_lookup_context else ""
+        self.lookup_popup.show_error(word, error_message)
+        anchor_widget = self.subtitle_overlay.container
+        anchor_pos = anchor_widget.mapToGlobal(QPoint(anchor_widget.width() // 2, 0))
+        self.lookup_popup.position_near(anchor_pos, self.geometry())
+
+    def _on_vocab_status_selected(self, result: LookupResult, status: str) -> None:
+        entry = self.db_service.upsert_vocab(
+            lemma=result.lemma or result.word,
+            status=status,
+            part_of_speech=result.part_of_speech or None,
+            gender=result.gender,
+        )
+        self.state.notify_vocabulary_changed()
+        self.control_bar.show_status(f'Saved "{entry.lemma}" as {entry.status}', timeout_ms=2200)
+
+    def _refresh_vocabulary_highlighting(self) -> None:
+        self.subtitle_overlay.set_vocabulary_map(self.db_service.get_vocab_lookup_map())
+
+    def _toggle_gender_highlight(self, enabled: bool) -> None:
+        self.db_service.set_setting("gender_highlight_enabled", "1" if enabled else "0")
+        self.state.set_gender_highlight_enabled(enabled)
+
+    def _on_gender_highlight_changed(self, enabled: bool) -> None:
+        self.subtitle_overlay.set_gender_highlight_enabled(enabled)
+        if self._gender_highlight_action is not None:
+            self._gender_highlight_action.setChecked(enabled)
+        self.control_bar.show_status(f"Noun gender colors: {'ON' if enabled else 'OFF'}", timeout_ms=1800)
+
+    def open_settings_dialog(self) -> None:
+        dialog = SettingsDialog(self.db_service, self)
+        if dialog.exec():
+            gender_enabled = (self.db_service.get_setting("gender_highlight_enabled", "0") or "0") == "1"
+            self.state.set_gender_highlight_enabled(gender_enabled)
+            self.control_bar.show_status("Settings saved", timeout_ms=1800)
 
     def _save_current_position(self) -> None:
         if not self.state.current_file:
@@ -763,6 +874,9 @@ class MainWindow(QMainWindow):
         if not self._closed:
             self._closed = True
             self._autosave_timer.stop()
+            if self._lookup_worker is not None and self._lookup_worker.isRunning():
+                self._lookup_worker.quit()
+                self._lookup_worker.wait(500)
             if self._list_worker is not None and self._list_worker.isRunning():
                 self._list_worker.quit()
                 self._list_worker.wait(500)

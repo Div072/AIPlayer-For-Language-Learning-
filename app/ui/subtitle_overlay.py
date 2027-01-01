@@ -15,8 +15,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.models.subtitle import SubtitleCue
+from app.models.subtitle import SubtitleCue, VocabEntry
 from app.services.subtitle_service import tokenize_german
+
+_GENDER_COLORS = {
+    "masculine": "#58a6ff",
+    "feminine": "#ff7b72",
+    "neuter": "#7ee787",
+}
 
 
 def _clear_layout(layout: QLayout) -> None:
@@ -37,26 +43,59 @@ class WordTokenLabel(QLabel):
 
     word_clicked = Signal(str)
 
-    def __init__(self, display_text: str, clean_word: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        display_text: str,
+        clean_word: str,
+        parent: QWidget | None = None,
+        status: str | None = None,
+        gender: str | None = None,
+        gender_highlight: bool = False,
+    ) -> None:
         super().__init__(display_text, parent)
         self.clean_word = clean_word
+        self.vocab_status = status
+        self.gender = gender
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
+        self.apply_style(status=status, gender=gender, gender_highlight=gender_highlight)
+
+    def apply_style(
+        self,
+        status: str | None = None,
+        gender: str | None = None,
+        gender_highlight: bool = False,
+    ) -> None:
+        self.vocab_status = status
+        self.gender = gender
+        text_color = "#ffffff"
+        border_bottom = "none"
+
+        if status == "new":
+            text_color = "#f2cc60"
+            border_bottom = "1px dotted rgba(242, 204, 96, 0.85)"
+        elif status == "learning":
+            border_bottom = "2px solid #58a6ff"
+
+        if gender_highlight and gender in _GENDER_COLORS:
+            text_color = _GENDER_COLORS[gender]
+
         self.setStyleSheet(
-            """
-            QLabel {
+            f"""
+            QLabel {{
                 background-color: transparent;
-                color: #ffffff;
+                color: {text_color};
                 font-size: 22px;
                 font-weight: 600;
                 border-radius: 4px;
+                border-bottom: {border_bottom};
                 padding: 1px 2px;
-            }
-            QLabel:hover {
+            }}
+            QLabel:hover {{
                 background-color: rgba(88, 166, 255, 0.30);
                 color: #e6f3ff;
-            }
+            }}
             """
         )
 
@@ -146,6 +185,8 @@ class SubtitleOverlay(QWidget):
         self._current_secondary: SubtitleCue | None = None
         self._last_primary_key: tuple[int, str] | None = None
         self._last_secondary_key: tuple[int, str] | None = None
+        self._vocab_map: dict[str, VocabEntry] = {}
+        self._gender_highlight_enabled: bool = False
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -199,7 +240,15 @@ class SubtitleOverlay(QWidget):
 
             for token in tokenize_german(line):
                 if token.is_word:
-                    lbl = WordTokenLabel(token.text, token.clean_word, self.primary_container)
+                    entry = self._vocab_map.get(token.clean_word.lower())
+                    lbl = WordTokenLabel(
+                        token.text,
+                        token.clean_word,
+                        self.primary_container,
+                        status=entry.status if entry is not None else None,
+                        gender=entry.gender if entry is not None else None,
+                        gender_highlight=self._gender_highlight_enabled,
+                    )
                     lbl.word_clicked.connect(self._on_word_clicked)
                     row_layout.addWidget(lbl)
                 else:
@@ -250,6 +299,26 @@ class SubtitleOverlay(QWidget):
 
     def set_blur_enabled(self, enabled: bool) -> None:
         self.english_label.set_blur_enabled(enabled)
+
+    def set_vocabulary_map(self, vocab_map: dict[str, VocabEntry]) -> None:
+        self._vocab_map = dict(vocab_map)
+        self.refresh_primary()
+
+    def set_gender_highlight_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if self._gender_highlight_enabled != enabled:
+            self._gender_highlight_enabled = enabled
+            self.refresh_primary()
+
+    def refresh_primary(self) -> None:
+        """Re-apply familiarity and gender styles to active German word tokens."""
+        for lbl in self.primary_container.findChildren(WordTokenLabel):
+            entry = self._vocab_map.get(lbl.clean_word.lower())
+            lbl.apply_style(
+                status=entry.status if entry is not None else None,
+                gender=entry.gender if entry is not None else None,
+                gender_highlight=self._gender_highlight_enabled,
+            )
 
     def clear(self) -> None:
         self.set_cues(None, None)

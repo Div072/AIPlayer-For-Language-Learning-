@@ -22,6 +22,8 @@ class PlayerState(QObject):
     blur_mode_changed = Signal(bool)
     auto_pause_changed = Signal(bool)
     line_loop_changed = Signal(bool)
+    gender_highlight_changed = Signal(bool)
+    vocabulary_changed = Signal()
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -39,6 +41,7 @@ class PlayerState(QObject):
         self.blur_enabled: bool = True
         self.auto_pause_enabled: bool = False
         self.line_loop_enabled: bool = False
+        self.gender_highlight_enabled: bool = False
 
     def set_current_file(self, path: str) -> None:
         self.current_file = path
@@ -113,3 +116,12 @@ class PlayerState(QObject):
         if self.line_loop_enabled != enabled:
             self.line_loop_enabled = enabled
             self.line_loop_changed.emit(enabled)
+
+    def set_gender_highlight_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if self.gender_highlight_enabled != enabled:
+            self.gender_highlight_enabled = enabled
+            self.gender_highlight_changed.emit(enabled)
+
+    def notify_vocabulary_changed(self) -> None:
+        self.vocabulary_changed.emit()

@@ -91,3 +91,70 @@ def test_subtitle_settings_do_not_clobber_last_position(tmp_path: Path) -> None:
         assert db.get_last_position(video) == 95.5
     finally:
         db.close()
+
+
+def test_lookup_cache_round_trip(tmp_path: Path) -> None:
+    from app.models.subtitle import LookupResult
+
+    db = DBService(tmp_path / "player.db")
+    try:
+        sentence = "Ich trage ein Faschings-Kostüm."
+        assert db.get_cached_lookup("trage", sentence) is None
+
+        result = LookupResult(
+            word="trage",
+            lemma="tragen",
+            part_of_speech="verb",
+            gender=None,
+            contextual_meaning="to wear",
+            grammar_note="1st person singular",
+            compound_breakdown=None,
+        )
+        db.save_cached_lookup("trage", sentence, result)
+
+        cached = db.get_cached_lookup("Trage", sentence)
+        assert cached is not None
+        assert cached.from_cache is True
+        assert cached.lemma == "tragen"
+        assert cached.contextual_meaning == "to wear"
+
+        # Different sentence is a cache miss
+        assert db.get_cached_lookup("trage", "Anderer Satz.") is None
+    finally:
+        db.close()
+
+
+def test_vocabulary_crud_and_lookup_map(tmp_path: Path) -> None:
+    from app.models.subtitle import LookupResult
+
+    db = DBService(tmp_path / "player.db")
+    try:
+        entry = db.upsert_vocab("die Kostümierung", status="new", part_of_speech="noun", gender="feminine")
+        assert entry.times_seen == 1
+        assert entry.status == "new"
+
+        updated = db.upsert_vocab("die Kostümierung", status="learning")
+        assert updated.times_seen == 2
+        assert updated.status == "learning"
+        assert updated.gender == "feminine"
+
+        # Cached surface form links back to saved lemma
+        db.upsert_vocab("tragen", status="known", part_of_speech="verb")
+        db.save_cached_lookup(
+            "trage",
+            "Ich trage ein Kostüm.",
+            LookupResult("trage", "tragen", "verb", None, "to wear", ""),
+        )
+
+        vmap = db.get_vocab_lookup_map()
+        assert vmap["die kostümierung"].status == "learning"
+        assert vmap["kostümierung"].gender == "feminine"  # article-stripped key
+        assert vmap["trage"].status == "known"  # surface form from cache
+
+        assert len(db.list_vocab(status="learning")) == 1
+        assert len(db.list_vocab(query="trag")) == 1
+
+        db.delete_vocab("tragen")
+        assert db.get_vocab_by_lemma("tragen") is None
+    finally:
+        db.close()
