@@ -65,6 +65,19 @@ Run tests:
 
 ---
 
+## Android / Mobile Browser via Jellyfin
+
+Use all AIPlayer features (dual subtitles, tappable German words & phrases, blurred English, homeserver Ollama `qwen2.5:3b` + `irregular_verbs.json`, shared vocabulary DB, and AnkiConnect export) from **Android Chrome** connected to your homeserver over home Wi-Fi or **Tailscale**:
+
+```powershell
+# Start the mobile companion server on your homeserver PC
+.venv\Scripts\python.exe web_server.py
+```
+
+Open the printed URL (e.g. `http://192.168.x.x:8000` or your Tailscale IP) in Chrome on Android, connect your Jellyfin account, and optionally tap **⋮ → Add to Home screen** to launch it like a native app. Videos stream via Jellyfin HLS transcoding so `.mkv` / x265 / AC3 play smoothly in mobile browsers.
+
+---
+
 ## Keyboard Shortcuts
 
 | Key | Action |

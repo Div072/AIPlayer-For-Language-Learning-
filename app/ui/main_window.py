@@ -32,7 +32,7 @@ from app.config import (
 )
 from app.models.state import PlayerState
 from app.models.subtitle import EmbeddedSubtitleTrack, LookupResult
-from app.services.anki_service import AnkiExportWorker, load_anki_config
+from app.services.anki_service import AnkiExportWorker, AnkiSyncWorker, load_anki_config
 from app.services.db_service import DBService
 from app.services.ffmpeg_service import (
     SubTrackExtractWorker,
@@ -199,6 +199,7 @@ class MainWindow(QMainWindow):
         self._lookup_worker: LookupWorker | None = None
         self._warmup_worker: WarmupWorker | None = None
         self._anki_workers: list[AnkiExportWorker] = []
+        self._anki_sync_worker: AnkiSyncWorker | None = None
         self._whisper_worker: WhisperWorker | None = None
         self._whisper_dialog: QProgressDialog | None = None
         self._warmed_ollama_key: tuple[str, str] | None = None
@@ -286,6 +287,10 @@ class MainWindow(QMainWindow):
         file_menu.addAction(open_action)
 
         file_menu.addSeparator()
+
+        sync_anki_action = QAction("Sync &Anki Library", self)
+        sync_anki_action.triggered.connect(self.trigger_anki_sync)
+        file_menu.addAction(sync_anki_action)
 
         settings_action = QAction("&Settings...", self)
         settings_action.setShortcut(QKeySequence("Ctrl+,"))
@@ -455,6 +460,7 @@ class MainWindow(QMainWindow):
         self.control_bar.line_loop_toggled.connect(self.state.set_line_loop_enabled)
         self.control_bar.vocab_toggled.connect(self.toggle_vocab_drawer)
         self.control_bar.transcript_toggled.connect(self.toggle_transcript_drawer)
+        self.control_bar.anki_sync_clicked.connect(self.trigger_anki_sync)
 
         self.vocab_drawer.vocabulary_changed.connect(self.state.notify_vocabulary_changed)
         self.vocab_drawer.search_focus_changed.connect(self._set_shortcuts_typing_guard)
@@ -1005,6 +1011,31 @@ class MainWindow(QMainWindow):
         self.lookup_popup.set_anki_busy(False, "Export to Anki")
         self.control_bar.show_status(f"Anki export failed: {message}", timeout_ms=5000)
 
+    def trigger_anki_sync(self) -> None:
+        if self._anki_sync_worker is not None and self._anki_sync_worker.isRunning():
+            self.control_bar.show_status("Anki sync already running...", timeout_ms=2000)
+            return
+        self.control_bar.set_anki_sync_busy(True)
+        self.control_bar.show_status("Syncing Anki library...", timeout_ms=0)
+        config = load_anki_config(self.db_service)
+        worker = AnkiSyncWorker(config=config, parent=self)
+        worker.synced.connect(self._on_anki_synced)
+        worker.error_occurred.connect(self._on_anki_sync_error)
+        self._anki_sync_worker = worker
+        worker.start()
+
+    def _on_anki_synced(self) -> None:
+        self._anki_sync_worker = None
+        self.control_bar.set_anki_sync_busy(False)
+        msg = "Anki synced ✓"
+        self.control_bar.show_status(msg, timeout_ms=3000)
+        self.video_widget.show_osd(msg, timeout_ms=1400)
+
+    def _on_anki_sync_error(self, message: str) -> None:
+        self._anki_sync_worker = None
+        self.control_bar.set_anki_sync_busy(False)
+        self.control_bar.show_status(f"Anki sync failed: {message}", timeout_ms=5000)
+
     def start_whisper_generation(self) -> None:
         if not self.state.current_file or not os.path.isfile(self.state.current_file):
             self.control_bar.show_status("Open a video file first", timeout_ms=2500)
@@ -1282,6 +1313,9 @@ class MainWindow(QMainWindow):
                 if worker.isRunning():
                     worker.quit()
                     worker.wait(300)
+            if self._anki_sync_worker is not None and self._anki_sync_worker.isRunning():
+                self._anki_sync_worker.quit()
+                self._anki_sync_worker.wait(300)
             if self._warmup_worker is not None and self._warmup_worker.isRunning():
                 self._warmup_worker.quit()
                 if not self._warmup_worker.wait(200):

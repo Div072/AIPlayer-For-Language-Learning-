@@ -93,6 +93,7 @@ class ControlBar(QWidget):
     line_loop_toggled = Signal(bool)
     vocab_toggled = Signal()
     transcript_toggled = Signal()
+    anki_sync_clicked = Signal()
 
     _SLIDER_RESOLUTION = 10000
     _SCRUB_THROTTLE_SECONDS = 0.08
@@ -220,6 +221,13 @@ class ControlBar(QWidget):
         self.transcript_btn.setToolTip("Toggle Subtitle Transcript Sidebar (T)")
         self.transcript_btn.clicked.connect(lambda _checked: self.transcript_toggled.emit())
         row.addWidget(self.transcript_btn)
+
+        self.anki_sync_btn = QPushButton("Anki Sync")
+        self.anki_sync_btn.setObjectName("modeButton")
+        self.anki_sync_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.anki_sync_btn.setToolTip("Sync Anki collection with AnkiWeb")
+        self.anki_sync_btn.clicked.connect(lambda _checked: self.anki_sync_clicked.emit())
+        row.addWidget(self.anki_sync_btn)
 
         # Audio track selector
         self.audio_combo = QComboBox()
@@ -369,6 +377,10 @@ class ControlBar(QWidget):
         self.transcript_btn.blockSignals(True)
         self.transcript_btn.setChecked(bool(is_open))
         self.transcript_btn.blockSignals(False)
+
+    def set_anki_sync_busy(self, busy: bool) -> None:
+        self.anki_sync_btn.setEnabled(not busy)
+        self.anki_sync_btn.setText("Syncing..." if busy else "Anki Sync")
 
     def set_sub_offset_ms(self, offset_ms: int) -> None:
         if offset_ms == 0:

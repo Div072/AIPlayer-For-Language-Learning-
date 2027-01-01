@@ -150,6 +150,50 @@ def export_flashcard(
     return int(body.get("result") or 0)
 
 
+def sync_anki(config: AnkiConfig, client: httpx.Client | None = None) -> None:
+    """Trigger AnkiWeb collection sync via AnkiConnect."""
+    payload = {"action": "sync", "version": 6}
+    owns_client = client is None
+    http_client = client if client is not None else httpx.Client(timeout=60.0)
+    try:
+        response = http_client.post(config.url, json=payload)
+    except httpx.ConnectError as exc:
+        raise RuntimeError(
+            f"Anki is not running or AnkiConnect ({config.url}) is unreachable."
+        ) from exc
+    except httpx.TimeoutException as exc:
+        raise RuntimeError("Anki sync timed out.") from exc
+    finally:
+        if owns_client:
+            http_client.close()
+
+    if response.status_code >= 400:
+        raise RuntimeError(f"AnkiConnect HTTP error ({response.status_code}): {response.text[:200]}")
+
+    body = response.json()
+    if body.get("error"):
+        raise RuntimeError(f"AnkiConnect error: {body['error']}")
+
+
+class AnkiSyncWorker(QThread):
+    """Background worker that triggers AnkiWeb sync via AnkiConnect."""
+
+    synced = Signal()
+    error_occurred = Signal(str)
+
+    def __init__(self, config: AnkiConfig, parent=None) -> None:
+        super().__init__(parent)
+        self.config = config
+
+    def run(self) -> None:
+        try:
+            sync_anki(self.config)
+        except Exception as exc:
+            self.error_occurred.emit(str(exc))
+            return
+        self.synced.emit()
+
+
 class AnkiExportWorker(QThread):
     """Background worker that clips audio/frame via ffmpeg and exports a card to AnkiConnect."""
 

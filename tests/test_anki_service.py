@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from app.models.subtitle import LookupResult
-from app.services.anki_service import AnkiConfig, export_flashcard
+from app.services.anki_service import AnkiConfig, export_flashcard, sync_anki
 from app.services.ffmpeg_service import (
     capture_frame,
     clip_audio,
@@ -158,3 +158,26 @@ def test_export_flashcard_offline_and_api_error() -> None:
             "Auf dem Tisch.",
             client=httpx.Client(transport=httpx.MockTransport(error_handler)),
         )
+
+
+def test_sync_anki_success_and_offline() -> None:
+    captured: list[dict] = []
+
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf-8")))
+        return httpx.Response(200, json={"result": None, "error": None})
+
+    sync_anki(AnkiConfig(), client=httpx.Client(transport=httpx.MockTransport(ok_handler)))
+    assert captured == [{"action": "sync", "version": 6}]
+
+    def offline_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    with pytest.raises(RuntimeError, match="Anki is not running"):
+        sync_anki(AnkiConfig(), client=httpx.Client(transport=httpx.MockTransport(offline_handler)))
+
+    def api_error_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"result": None, "error": "auth failed"})
+
+    with pytest.raises(RuntimeError, match="auth failed"):
+        sync_anki(AnkiConfig(), client=httpx.Client(transport=httpx.MockTransport(api_error_handler)))

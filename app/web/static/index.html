@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d1117" />
+  <title>AIPlayer — German (Jellyfin)</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+      <button id="btnBack" class="icon-btn hidden" title="Back">←</button>
+      <div id="topTitle" class="topbar-title">AIPlayer German</div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnAnkiSyncTop" class="chip">Sync Anki</button>
+      <button id="btnVocabTop" class="chip hidden">Vocab</button>
+      <button id="btnSettingsTop" class="chip">Settings</button>
+    </div>
+  </header>
+
+  <!-- Login View -->
+  <section id="loginView" class="login-card hidden">
+    <h1>Connect to Jellyfin</h1>
+    <p>Stream shows from your homeserver with interactive German subtitles, local Ollama lookup, and Anki export.</p>
+    <div class="field">
+      <label for="jfUrl">Jellyfin Server URL</label>
+      <input id="jfUrl" type="url" placeholder="http://127.0.0.1:8096" value="http://127.0.0.1:8096" />
+    </div>
+    <div class="field">
+      <label for="jfUser">Username</label>
+      <input id="jfUser" type="text" autocomplete="username" />
+    </div>
+    <div class="field">
+      <label for="jfPass">Password</label>
+      <input id="jfPass" type="password" autocomplete="current-password" />
+    </div>
+    <button id="btnLogin" class="primary" style="width:100%;">Connect</button>
+    <div id="loginError" class="error-msg"></div>
+  </section>
+
+  <!-- Library Browser View -->
+  <section id="browserView" class="browser hidden">
+    <div id="breadcrumbs" class="breadcrumbs"></div>
+    <div id="itemGrid" class="grid"></div>
+  </section>
+
+  <!-- Player View (fullscreen container is #playerStage) -->
+  <section id="playerView" class="player-wrap hidden">
+    <div id="playerStage" class="player-stage">
+      <div id="videoBox" class="video-box">
+        <video id="videoEl" playsinline></video>
+
+        <!-- Custom Touch HUD Overlay (visible on tap / pause; auto-hides in fullscreen while playing) -->
+        <div id="hudOverlay" class="hud-overlay">
+          <div class="hud-top">
+            <div id="hudTitle" class="hud-title"></div>
+            <div class="hud-top-actions">
+              <button id="btnHudTranscript" class="hud-pill">Transcript</button>
+              <button id="btnHudVocab" class="hud-pill">Vocab</button>
+              <button id="btnHudTools" class="hud-pill">Tools</button>
+              <button id="btnFullscreen" class="hud-pill" title="Fullscreen">⛶</button>
+            </div>
+          </div>
+
+          <div class="hud-center">
+            <button id="btnHudPrev" class="hud-circle" title="Previous line">⏮</button>
+            <button id="btnHudPlay" class="hud-circle hud-play" title="Play / Pause">▶</button>
+            <button id="btnHudRepeat" class="hud-circle" title="Repeat line">↺</button>
+            <button id="btnHudNext" class="hud-circle" title="Next line">⏭</button>
+          </div>
+
+          <div class="hud-bottom">
+            <span id="timeCurrent" class="hud-time">00:00</span>
+            <input id="seekBar" class="seek-bar" type="range" min="0" max="1000" value="0" />
+            <span id="timeTotal" class="hud-time">00:00</span>
+          </div>
+        </div>
+
+        <!-- Floating Subtitle Overlay (always clickable; shifts down when HUD hides in fullscreen) -->
+        <div id="subOverlay" class="sub-overlay">
+          <div id="subPill" class="sub-pill hidden">
+            <div id="deLine" class="de-line"></div>
+            <div id="enLine" class="en-line blurred hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Toast -->
+      <div id="statusToast" class="status-toast"></div>
+
+      <!-- Learning Tools Bar (always shown below video in portrait; toggleable drawer inside fullscreen) -->
+      <div id="toolsTray" class="controls">
+        <div class="ctrl-row">
+          <button id="btnPrevCue" class="chip">⏮ Prev</button>
+          <button id="btnRepeatCue" class="chip">↺ Repeat</button>
+          <button id="btnNextCue" class="chip">Next ⏭</button>
+          <button id="btnPlayPause" class="chip primary">Play / Pause</button>
+        </div>
+        <div class="ctrl-row">
+          <button id="btnPhrase" class="chip">Phrase</button>
+          <button id="btnBlur" class="chip active">Blur EN</button>
+          <button id="btnAutoPause" class="chip">Auto-Pause</button>
+          <button id="btnLoop" class="chip">Loop</button>
+          <button id="btnTranscript" class="chip">Transcript</button>
+          <button id="btnVocab" class="chip">Vocab</button>
+          <button id="btnAnkiSync" class="chip">Sync Anki</button>
+        </div>
+        <div class="ctrl-row">
+          <button class="chip speed-btn" data-speed="0.75">0.75x</button>
+          <button class="chip speed-btn" data-speed="0.85">0.85x</button>
+          <button class="chip speed-btn active" data-speed="1">1x</button>
+          <button class="chip speed-btn" data-speed="1.25">1.25x</button>
+          <button id="btnOffsetMinus" class="chip">-100ms</button>
+          <span id="offsetBadge" style="font-size:12px;color:var(--amber);">0ms</span>
+          <button id="btnOffsetPlus" class="chip">+100ms</button>
+        </div>
+        <div class="ctrl-row" id="audioTrackRow" style="display:none;">
+          <label style="font-size:12px;color:var(--muted);">Audio:</label>
+          <select id="audioSelect" style="width:auto;min-width:150px;"></select>
+        </div>
+      </div>
+
+      <!-- Lookup Bottom Sheet (inside #playerStage so it works in fullscreen!) -->
+      <div id="lookupBackdrop" class="backdrop hidden">
+        <div class="sheet">
+          <div class="sheet-header">
+            <div id="lookupLemma" class="lemma"></div>
+            <div style="display:flex;gap:4px;">
+              <button id="btnLookupRefresh" class="icon-btn hidden" title="Re-run AI lookup">↻</button>
+              <button id="btnLookupClose" class="icon-btn">×</button>
+            </div>
+          </div>
+          <div id="lookupBadges" class="badges"></div>
+          <div id="lookupBody"></div>
+          <div id="lookupStatusBtns" class="status-btns hidden">
+            <button data-status="new">New</button>
+            <button data-status="learning">Learning</button>
+            <button data-status="known">Known</button>
+          </div>
+          <button id="btnAnkiExport" class="primary hidden" style="width:100%;margin-top:10px;">Export to Anki</button>
+        </div>
+      </div>
+
+      <!-- Transcript Drawer (inside #playerStage) -->
+      <div id="transcriptBackdrop" class="backdrop hidden">
+        <div class="sheet">
+          <div class="sheet-header" style="margin-bottom:8px;">
+            <div class="lemma" style="font-size:18px;">German Transcript</div>
+            <button id="btnTranscriptClose" class="icon-btn">×</button>
+          </div>
+          <input id="transcriptSearch" type="search" placeholder="Search lines..." style="margin-bottom:8px;" />
+          <div id="transcriptList"></div>
+        </div>
+      </div>
+
+      <!-- Vocab Drawer (inside #playerStage) -->
+      <div id="vocabBackdrop" class="backdrop hidden">
+        <div class="sheet">
+          <div class="sheet-header" style="margin-bottom:8px;">
+            <div class="lemma" style="font-size:18px;">Vocabulary</div>
+            <button id="btnVocabClose" class="icon-btn">×</button>
+          </div>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input id="vocabSearch" type="search" placeholder="Search words..." />
+            <select id="vocabFilter" style="width:110px;">
+              <option value="">All</option>
+              <option value="new">New</option>
+              <option value="learning">Learning</option>
+              <option value="known">Known</option>
+            </select>
+          </div>
+          <div id="vocabList"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings Modal -->
+  <div id="settingsBackdrop" class="backdrop hidden">
+    <div class="sheet">
+      <div class="sheet-header" style="margin-bottom:10px;">
+        <div class="lemma" style="font-size:18px;">Settings</div>
+        <button id="btnSettingsClose" class="icon-btn">×</button>
+      </div>
+      <div class="field">
+        <label>LLM Provider</label>
+        <select id="setProvider">
+          <option value="ollama">Ollama (Local / Homeserver)</option>
+          <option value="gemini">Gemini</option>
+          <option value="openai">OpenAI</option>
+        </select>
+      </div>
+      <div class="field"><label>Model</label><input id="setModel" type="text" placeholder="qwen2.5:3b" /></div>
+      <div class="field"><label>API Key (Gemini/OpenAI only)</label><input id="setApiKey" type="password" /></div>
+      <div class="field"><label>Base URL (optional)</label><input id="setBaseUrl" type="text" placeholder="http://127.0.0.1:11434" /></div>
+      <div class="field"><label>Anki Deck</label><input id="setAnkiDeck" type="text" placeholder="movies_german" /></div>
+      <div class="field" style="display:flex;align-items:center;gap:8px;">
+        <input id="setGenderColors" type="checkbox" style="width:auto;" />
+        <label for="setGenderColors" style="margin:0;">Noun gender colors (der/die/das)</label>
+      </div>
+      <div class="field" style="display:flex;align-items:center;gap:8px;">
+        <input id="setAutoResume" type="checkbox" style="width:auto;" />
+        <label for="setAutoResume" style="margin:0;">Auto-resume when closing lookup</label>
+      </div>
+      <button id="btnSaveSettings" class="primary" style="width:100%;">Save Settings</button>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
